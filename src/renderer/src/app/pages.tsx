@@ -122,9 +122,9 @@ export function Home({ s }: P) {
       {s.update && (
         <div className="banner">
           <Icon name="refresh" size={16} />
-          <span className="grow">Murmur {s.update.version} is available. Download it and run it over this one; your settings stay.</span>
-          <button className="btn small" onClick={() => api.invoke('open:url', s.update!.url)}>
-            Download
+          <span className="grow">Murmur {s.update.version} is available. One click updates it and keeps your settings.</span>
+          <button className="btn small" disabled={s.update.state === 'downloading' || s.update.state === 'installing'} onClick={() => api.invoke('update:install')}>
+            {s.update.state === 'downloading' ? `Downloading ${s.update.pct}%` : s.update.state === 'installing' ? 'Restarting…' : 'Update now'}
           </button>
         </div>
       )}

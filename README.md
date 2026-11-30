@@ -63,7 +63,7 @@ Fillers vanish, the first word gets a capital, spoken punctuation becomes punctu
 - **Insights.** Words dictated, speaking pace, time saved, where you dictate, streaks, and what Murmur fixed for you.
 - **History.** The raw transcript next to the cleaned text, with what changed. Keep it as long as you like, or not at all.
 - **A small on-screen bar** that shows recording state, docks to any screen edge, and follows your mouse between monitors.
-- **Update check.** A banner tells you when a new version is out. Nothing installs without you, and it can be turned off.
+- **One-click updates.** An Update button appears when a new version is out. Nothing installs until you click, and the check can be turned off.
 
 ## A look around
 
@@ -123,9 +123,9 @@ Murmur reads an Obsidian vault, or any folder of Markdown notes, to build its di
 
 ## Updating
 
-Murmur checks GitHub for a newer release a few seconds after it starts, then once a day. If there is one, a banner on the Home page offers a **Download** button that opens the release page. Download the installer and run it over your existing install: your settings, history and downloaded models are kept. Nothing is downloaded or installed automatically.
+Murmur checks GitHub for a newer release a few seconds after it starts, then once a day. When there is one, an **Update to x.y.z** button appears at the top right of the app. Click it and Murmur downloads the update from this repo's Releases, verifies it, installs it and restarts. Your settings, history and downloaded models are kept. Nothing downloads until you click.
 
-This check is the only connection Murmur makes on its own, and it sends nothing but a standard request for the latest release. Turn it off in Settings > Check for updates and Murmur makes no connection at all. Versions before 1.4.0 don't have the check, so install 1.4.0 once by hand.
+This check is the only connection Murmur makes on its own, and it sends nothing but a request for the latest release information. Turn it off in Settings > Check for updates and Murmur makes no connection at all. One-click updates arrived in 1.5.0, so earlier versions need the 1.5.0 installer once, by hand.
 
 ## Privacy
 
@@ -166,7 +166,7 @@ The `vendor/` folder (git-ignored) holds the speech engine, which you supply:
 
 ## Contributing
 
-Issues and pull requests are welcome. Good first areas: clearer error messages when the engine fails to start, more cleanup rules with tests, one-click update installs, and macOS groundwork. Please run `npm test` and `npm run typecheck` before opening a PR, and keep changes focused.
+Issues and pull requests are welcome. Good first areas: clearer error messages when the engine fails to start, more cleanup rules with tests, code signing, and macOS groundwork. Please run `npm test` and `npm run typecheck` before opening a PR, and keep changes focused.
 
 ## FAQ
 

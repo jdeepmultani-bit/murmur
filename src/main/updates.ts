@@ -1,21 +1,41 @@
-// Update check: asks GitHub for the newest release and compares versions. It never downloads or runs anything:
-// the dashboard shows a banner and the button opens the release page in the browser.
-import { isNewer } from '../shared/version'
+// One-click updates from this project's GitHub Releases, through electron-updater.
+// Nothing is downloaded until the user clicks Update; the installer's hash is checked against latest.yml, then it installs silently and Murmur restarts.
+import { app } from 'electron'
+import { autoUpdater } from 'electron-updater'
 
 const REPO = 'jdeepmultani-bit/murmur'
-export interface UpdateInfo { version: string; url: string }
+export interface UpdateInfo { version: string; url: string; state: 'available' | 'downloading' | 'installing' | 'error'; pct: number; error?: string }
 
-/** The newer release, or null when up to date. Throws on a network or server problem. */
-export async function checkForUpdate(current: string): Promise<UpdateInfo | null> {
-  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Murmur' },
-    signal: AbortSignal.timeout(8000)
+let cur: UpdateInfo | null = null
+let changed: () => void = () => {}
+
+export const currentUpdate = (): UpdateInfo | null => cur
+export function clearUpdate(): void { cur = null; changed() }
+
+export function initUpdates(onChange: () => void): void {
+  changed = onChange
+  if (!app.isPackaged) return // dev builds have no app-update.yml
+  autoUpdater.autoDownload = false
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.logger = null
+  autoUpdater.on('update-available', (i) => { cur = { version: i.version, url: `https://github.com/${REPO}/releases/tag/v${i.version}`, state: 'available', pct: 0 }; changed() })
+  autoUpdater.on('update-not-available', () => { cur = null; changed() })
+  autoUpdater.on('download-progress', (p) => { if (cur) { cur = { ...cur, state: 'downloading', pct: Math.round(p.percent) }; changed() } })
+  autoUpdater.on('update-downloaded', () => {
+    if (cur) { cur = { ...cur, state: 'installing', pct: 100 }; changed() }
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 800) // silent install, then start Murmur again
   })
-  if (!r.ok) throw new Error(`GitHub ${r.status}`)
-  const j = (await r.json()) as { tag_name?: string; html_url?: string; draft?: boolean; prerelease?: boolean }
-  const tag = j.tag_name ?? ''
-  const url = j.html_url ?? ''
-  // only ever hand the UI a link to this project's own releases
-  if (j.draft || j.prerelease || !url.startsWith(`https://github.com/${REPO}/releases/`) || !isNewer(tag, current)) return null
-  return { version: tag.replace(/^v/, ''), url }
+  autoUpdater.on('error', () => { if (cur) { cur = { ...cur, state: 'error', error: 'Could not download the update. Check your connection and try again.' }; changed() } })
+}
+
+/** True when GitHub answered (whether or not there is something newer). */
+export async function checkNow(): Promise<boolean> {
+  if (!app.isPackaged) return true
+  try { await autoUpdater.checkForUpdates(); return true } catch { return false }
+}
+
+export function installNow(): void {
+  if (!cur || cur.state === 'downloading' || cur.state === 'installing') return
+  cur = { ...cur, state: 'downloading', pct: 0, error: undefined }; changed()
+  autoUpdater.downloadUpdate().catch(() => { if (cur) { cur = { ...cur, state: 'error', error: 'Could not download the update. Check your connection and try again.' }; changed() } })
 }

@@ -37,7 +37,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <TitleBar />
+      <TitleBar s={s} />
       {!s.settings.onboarded ? (
         <Onboarding s={s} update={update} />
       ) : (
@@ -102,10 +102,18 @@ export function App() {
   )
 }
 
-function TitleBar() {
+function TitleBar({ s }: { s: AppState }) {
+  const u = s.update
+  const label = !u ? '' : u.state === 'downloading' ? `Downloading ${u.pct}%` : u.state === 'installing' ? 'Restarting…' : u.state === 'error' ? 'Update failed. Retry' : `Update to ${u.version}`
   return (
     <div className="titlebar">
       <div className="drag" />
+      {u && (
+        <button className="updateBtn" title={u.error} disabled={u.state === 'downloading' || u.state === 'installing'} onClick={() => void api.invoke('update:install')}>
+          <Icon name="refresh" size={13} />
+          {label}
+        </button>
+      )}
       <button className="winBtn" aria-label="Minimise" onClick={() => void api.invoke('win:minimise')}>
         <Icon name="minus" size={14} />
       </button>

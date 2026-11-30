@@ -40,6 +40,9 @@ kbd { font: 600 12px var(--sans); padding: 2px 7px; border-radius: 6px; backgrou
 .titlebar { position: fixed; top: 0; right: 0; left: 0; height: 38px; display: flex; z-index: 50; }
 .drag { flex: 1; -webkit-app-region: drag; }
 .winBtn { width: 46px; display: grid; place-items: center; color: var(--muted); transition: background .15s, color .15s; }
+.updateBtn { align-self: center; margin-right: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--accent, #6c4cff); color: #fff; font-size: 12px; font-weight: 600; -webkit-app-region: no-drag; }
+.updateBtn:disabled { opacity: .75; cursor: default; }
+.updateBtn:not(:disabled):hover { filter: brightness(1.1); }
 .winBtn:hover { background: var(--line); color: var(--text); }
 .winBtn.close:hover { background: #e81123; color: #fff; }
 

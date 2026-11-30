@@ -6,4 +6,4 @@ $exe = "dist\Murmur-Setup-$v.exe"; $notes = "release-notes\$v.md"
 if (-not (Test-Path $exe)) { throw "Missing ${exe}: run npm run dist first" }
 if (-not (Test-Path $notes)) { throw "Missing $notes" }
 git push origin main
-gh release create "v$v" $exe --title "Murmur $v" --notes-file $notes
+gh release create "v$v" $exe "$exe.blockmap" dist\latest.yml --title "Murmur $v" --notes-file $notes

@@ -1,7 +1,7 @@
 {
   "name": "murmur",
   "productName": "Murmur",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Free, offline Wispr Flow alternative for Windows: fast private voice dictation and speech-to-text with Whisper (whisper.cpp)",
   "main": "out/main/index.js",
   "author": "Jaideep",
@@ -17,6 +17,13 @@
   "build": {
     "appId": "app.murmur.dictation",
     "productName": "Murmur",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "jdeepmultani-bit",
+        "repo": "murmur"
+      }
+    ],
     "afterPack": "scripts/afterPack.cjs",
     "compression": "maximum",
     "directories": {
@@ -33,9 +40,9 @@
         "to": "whisper",
         "filter": [
           "whisper-server.exe",
-            "msvcp140.dll",
-            "vcruntime140.dll",
-            "vcruntime140_1.dll",
+          "msvcp140.dll",
+          "vcruntime140.dll",
+          "vcruntime140_1.dll",
           "whisper.dll",
           "ggml.dll",
           "ggml-base.dll",
@@ -81,6 +88,7 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^3.3.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
