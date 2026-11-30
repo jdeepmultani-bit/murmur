@@ -2,7 +2,7 @@
   "name": "murmur",
   "productName": "Murmur",
   "version": "1.4.0",
-  "description": "Murmur: fast, private, fully offline voice dictation for your desktop",
+  "description": "Free, offline Wispr Flow alternative for Windows: fast private voice dictation and speech-to-text with Whisper (whisper.cpp)",
   "main": "out/main/index.js",
   "author": "Jaideep",
   "license": "MIT",

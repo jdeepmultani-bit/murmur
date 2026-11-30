@@ -4,16 +4,16 @@
 
 # Murmur
 
-### Speak it. It's written.
+### The free, offline Wispr Flow alternative for Windows
 
-**Offline voice dictation for Windows.** Hold a key, talk, release. Murmur types what you said into any app, and the speech recognition runs on your own PC.
+**Voice typing and speech-to-text that runs on your own PC.** Hold a key, talk, release. Murmur types what you said into any app, with no cloud, no account and no subscription needed to use it. Free and open source.
 
 [![Release](https://img.shields.io/github/v/release/jdeepmultani-bit/murmur?color=6c4cff&label=release)](https://github.com/jdeepmultani-bit/murmur/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6c4cff)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-6c4cff)
 ![Works offline](https://img.shields.io/badge/works-offline-2ea44f)
 
-[**Download for Windows**](https://github.com/jdeepmultani-bit/murmur/releases/latest) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Before and after](#before-and-after) &nbsp;·&nbsp; [Build from source](#building-from-source)
+[**Download for Windows**](https://github.com/jdeepmultani-bit/murmur/releases/latest) &nbsp;·&nbsp; [Why Murmur](#why-murmur-as-a-wispr-flow-alternative) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Before and after](#before-and-after) &nbsp;·&nbsp; [Build from source](#building-from-source)
 
 <br />
 
@@ -23,12 +23,15 @@
 
 <br />
 
-Murmur is a voice-dictation app in the same spirit as [Wispr Flow](https://wisprflow.ai): fast dictation anywhere, with filler words and false starts cleaned up as you go. The difference is where it runs and what it knows about you. Cloud dictation tools send your voice to a server. Murmur transcribes on your own graphics card or processor, works with the internet off, and can learn your vocabulary from your own notes.
+**Murmur is a free, open-source alternative to [Wispr Flow](https://wisprflow.ai)** for people who want AI voice dictation without sending their voice to someone else's server. It works in any app: email, chat, documents, your code editor, ChatGPT or Claude. Speech-to-text runs offline on your own graphics card or processor using OpenAI's Whisper models through [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and filler words and false starts are cleaned up as you speak.
 
-## Why Murmur
+If you searched for a **free Wispr Flow alternative**, an **offline dictation app for Windows**, a **private voice-to-text tool**, or a **local Whisper dictation app**, that's what this is. It can also learn your vocabulary from an **Obsidian vault** or any folder of Markdown notes.
+
+## Why Murmur as a Wispr Flow alternative
 
 | | |
 |---|---|
+| **Free and open source** | MIT licensed. Download it, read the code, change it. No account or sign-up. |
 | **Offline** | Dictation works with no internet once a speech model is installed. No audio leaves your PC in local mode. |
 | **Connected to your second brain** | Point it at an Obsidian vault (or any folder of Markdown notes) and it learns the names, projects and jargon you actually write, so they're spelled right. Read-only and local. |
 | **Pick your engine** | Graphics card (Vulkan), Processor (CPU), or the optional Groq cloud engine. Use Groq first with your PC as the backup, or the other way round. |
@@ -164,6 +167,32 @@ The `vendor/` folder (git-ignored) holds the speech engine, which you supply:
 ## Contributing
 
 Issues and pull requests are welcome. Good first areas: clearer error messages when the engine fails to start, more cleanup rules with tests, one-click update installs, and macOS groundwork. Please run `npm test` and `npm run typecheck` before opening a PR, and keep changes focused.
+
+## FAQ
+
+**Is there a free alternative to Wispr Flow?**
+Yes. Murmur is a free, open-source voice dictation app for Windows with no account needed. [Download it here](https://github.com/jdeepmultani-bit/murmur/releases/latest).
+
+**Is there an offline alternative to Wispr Flow?**
+Yes. With the Graphics card or Processor engine, Murmur transcribes entirely on your PC and works with the internet off. You need internet once, to download the speech model.
+
+**How is Murmur different from Wispr Flow?**
+Murmur does the speech recognition locally instead of in the cloud, needs no account, is open source, and can learn your spellings from an Obsidian vault. It is a smaller project: Windows only, and its offline cleanup is rule-based rather than a large language model. Murmur is not affiliated with Wispr Flow.
+
+**Is my voice private?**
+In local mode, audio never leaves your PC. Groq cloud transcription is optional, off by default, and uses your own key. See [Privacy](#privacy).
+
+**Which speech-to-text model does it use?**
+OpenAI Whisper large-v3-turbo on a Vulkan GPU, or Whisper small.en on any CPU, both through whisper.cpp. See [the speech models](#the-speech-models).
+
+**Does it work in any app?**
+Yes. It types into whatever window has focus: browsers, Word, Outlook, Slack, VS Code, Notion, ChatGPT, Claude and more.
+
+**Does it work on Mac or Linux?**
+Not yet. Windows 10 and 11 (64-bit) only.
+
+**What hardware do I need?**
+Any 64-bit Windows 10 or 11 PC. A GPU with a Vulkan driver makes it faster; otherwise choose the Processor engine.
 
 ## Credits
 
