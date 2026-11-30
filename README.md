@@ -1,36 +1,85 @@
+<div align="center">
+
+<img src="resources/icon.png" width="120" alt="Murmur logo" />
+
 # Murmur
 
-**Hold a key, talk, release. Murmur types what you said into whatever app you're using, and the speech recognition runs on your own PC.**
+### Speak it. It's written.
 
-Murmur is a voice-dictation app for Windows in the same spirit as [Wispr Flow](https://wisprflow.ai): fast dictation anywhere, with filler words and false starts cleaned up as you go. The difference is where it runs and what it knows about you. Cloud dictation tools send your voice to a server. Murmur does the transcription on your own graphics card or processor, works with the internet off, and can learn your vocabulary from your own notes.
+**Offline voice dictation for Windows.** Hold a key, talk, release. Murmur types what you said into any app, and the speech recognition runs on your own PC.
 
-> Status: v1.4.0. Windows 10 and 11 (64-bit) only.
+[![Release](https://img.shields.io/github/v/release/jdeepmultani-bit/murmur?color=6c4cff&label=release)](https://github.com/jdeepmultani-bit/murmur/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6c4cff)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-6c4cff)
+![Works offline](https://img.shields.io/badge/works-offline-2ea44f)
 
-[Download the latest installer](https://github.com/jdeepmultani-bit/murmur/releases/latest)
+[**Download for Windows**](https://github.com/jdeepmultani-bit/murmur/releases/latest) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Before and after](#before-and-after) &nbsp;·&nbsp; [Build from source](#building-from-source)
+
+<br />
+
+<img src="docs/screenshots/home.png" alt="Murmur home screen" width="900" />
+
+</div>
+
+<br />
+
+Murmur is a voice-dictation app in the same spirit as [Wispr Flow](https://wisprflow.ai): fast dictation anywhere, with filler words and false starts cleaned up as you go. The difference is where it runs and what it knows about you. Cloud dictation tools send your voice to a server. Murmur transcribes on your own graphics card or processor, works with the internet off, and can learn your vocabulary from your own notes.
 
 ## Why Murmur
 
-| | Murmur |
+| | |
 |---|---|
 | **Offline** | Dictation works with no internet once a speech model is installed. No audio leaves your PC in local mode. |
-| **Your second brain** | Point it at an Obsidian vault (or any folder of Markdown notes) and it learns the names, projects and jargon you actually write, so they're spelled right. Read-only and local. |
-| **Pick your engine** | Graphics card (Vulkan), Processor (CPU), or the optional Groq cloud engine. Mix them: use Groq first with your PC as the backup, or the other way round. |
+| **Connected to your second brain** | Point it at an Obsidian vault (or any folder of Markdown notes) and it learns the names, projects and jargon you actually write, so they're spelled right. Read-only and local. |
+| **Pick your engine** | Graphics card (Vulkan), Processor (CPU), or the optional Groq cloud engine. Use Groq first with your PC as the backup, or the other way round. |
 | **No accounts, no telemetry** | Nothing to sign up for. The app's own pages can't make network requests. An optional update check can be switched off. |
 | **Safe engine switching** | A model is downloaded, checked against a SHA-256, and proven on a real spoken test phrase before it replaces your working engine. A failed switch leaves the old one running. |
 
+## Before and after
+
+What you say on the left. What Murmur types on the right. These are real outputs from Murmur's cleanup rules, not mock-ups.
+
+| You say | Murmur types |
+|---|---|
+| *um you know i was thinking we could uh maybe start with the offline angle* | You know I was thinking we could maybe start with the offline angle |
+| *i pushed it to git hub and added the notes to my obsidian vault* | I pushed it to GitHub and added the notes to my Obsidian vault |
+| *send me the details at my calendar link* | Send me the details at https://cal.com/alex |
+| *can you send the invoice by friday full stop and cc finance* | Can you send the invoice by friday. And cc finance |
+
+Fillers vanish, the first word gets a capital, spoken punctuation becomes punctuation, your dictionary fixes names (`git hub` becomes `GitHub`), and a snippet trigger expands to the text you saved. The input here is deliberately bare words; Whisper normally adds its own punctuation and capitals first. Cleanup is plain rules that give the same result every time. An optional Groq pass can tidy longer, messier speech.
+
 ## Features
 
-- **Push-to-talk and hands-free.** Hold `Ctrl+Alt` to talk, or tap `Ctrl+Win` to start and stop. Both are changeable.
-- **Cleans up as you speak.** Drops filler words, handles corrections ("no, actually, it was X"), false starts, spoken punctuation, bullet lists and email greetings and sign-offs.
+- **Push-to-talk and hands-free.** Hold `Ctrl+Alt` to talk, or tap `Ctrl+Win` to start and stop. Both are changeable, and there's a double-tap option too.
+- **Cleans up as you speak.** Drops filler words, handles corrections, false starts, spoken punctuation, bullet lists and email greetings and sign-offs.
 - **Style per app.** Formatting adapts to where you're typing (chat, email, documents). Add your own rules.
 - **Dictionary and replacements.** Teach it names and spellings, or swap one phrase for another.
-- **Snippets.** Say a trigger like "my calendar link" and it types the saved text. Snippets can also live in a note in your vault.
+- **Snippets.** Say a trigger like "my calendar link" and it types the saved text. Snippets can live in a note in your vault too.
 - **Obsidian vault sync.** Learns spellings from your notes. Turn terms off one by one.
-- **Notetaker.** Offers to take notes when a call window appears, producing a transcript, summary, action items and decisions (`Ctrl+Alt+N`).
+- **Notetaker.** Takes notes on a call: transcript, summary, action items and decisions (`Ctrl+Alt+N`).
 - **Insights.** Words dictated, speaking pace, time saved, where you dictate, streaks, and what Murmur fixed for you.
-- **History.** See the raw transcript next to the cleaned text, with what changed. Choose how long to keep it, or keep none.
+- **History.** The raw transcript next to the cleaned text, with what changed. Keep it as long as you like, or not at all.
 - **A small on-screen bar** that shows recording state, docks to any screen edge, and follows your mouse between monitors.
-- **Light, dark or system theme**, sounds, and launch at login.
+- **Update check.** A banner tells you when a new version is out. Nothing installs without you, and it can be turned off.
+
+## A look around
+
+<table>
+<tr>
+<td width="50%"><b>Dictionary and your vault</b><br /><img src="docs/screenshots/dictionary.png" alt="Dictionary page" /></td>
+<td width="50%"><b>Notetaker</b><br /><img src="docs/screenshots/notetaker.png" alt="Notetaker page" /></td>
+</tr>
+<tr>
+<td width="50%"><b>Insights</b><br /><img src="docs/screenshots/insights.png" alt="Insights page" /></td>
+<td width="50%"><b>History</b><br /><img src="docs/screenshots/history.png" alt="History page" /></td>
+</tr>
+<tr>
+<td width="50%"><b>Snippets</b><br /><img src="docs/screenshots/snippets.png" alt="Snippets page" /></td>
+<td width="50%"><b>Style</b><br /><img src="docs/screenshots/style.png" alt="Style page" /></td>
+</tr>
+</table>
+
+<sub>Screenshots use invented demo data.</sub>
 
 ## The speech models
 
@@ -59,7 +108,7 @@ Your key is encrypted with Windows DPAPI and never shown back in the interface.
 
 ## Your second brain
 
-Murmur reads an Obsidian vault, or any folder of Markdown notes, to build its dictionary. In Settings > Dictionary, choose the folder and switch vault sync on. It reads files only, skips very large ones and the `node_modules`, `graphify-out` and `Meetings` folders, and never writes to your notes. Murmur doesn't talk to other tools directly, so if your notes live in Markdown somewhere else, point it there.
+Murmur reads an Obsidian vault, or any folder of Markdown notes, to build its dictionary. In the Dictionary page, choose the folder and switch vault sync on. It reads files only, skips very large ones and the `node_modules`, `graphify-out` and `Meetings` folders, and never writes to your notes. Murmur doesn't talk to other tools directly, so if your notes live in Markdown somewhere else, point it there.
 
 ## Install
 
@@ -98,7 +147,7 @@ The `vendor/` folder (git-ignored) holds the speech engine, which you supply:
 
 ### Project layout
 
-- `src/main`: Electron main process (engine, hotkeys, models, Groq client, storage)
+- `src/main`: Electron main process (engine, hotkeys, models, Groq client, storage, update check)
 - `src/renderer`: React dashboard, setup wizard and the overlay bar
 - `src/shared`: pure logic with tests (cleanup, hotkey state machine, placement, engine switching)
 
@@ -110,6 +159,7 @@ The `vendor/` folder (git-ignored) holds the speech engine, which you supply:
 - The installer is unsigned, so SmartScreen warns.
 - Some apps running as administrator can't receive typed text from a normal-privilege app.
 - Full-screen exclusive games may hide the overlay bar.
+- Offline cleanup is rule-based, so very rambling speech can come out imperfect.
 
 ## Contributing
 
@@ -121,4 +171,4 @@ Built with Electron, React, [whisper.cpp](https://github.com/ggml-org/whisper.cp
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE)
