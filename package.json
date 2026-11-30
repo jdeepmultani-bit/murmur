@@ -5,7 +5,7 @@
   "description": "Murmur: fast, private, fully offline voice dictation for your desktop",
   "main": "out/main/index.js",
   "author": "Jaideep",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",

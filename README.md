@@ -85,4 +85,4 @@ Built with Electron, React, [whisper.cpp](https://github.com/ggml-org/whisper.cp
 
 ## License
 
-Not yet chosen. Add a `LICENSE` file before accepting contributions.
+[MIT](LICENSE).
