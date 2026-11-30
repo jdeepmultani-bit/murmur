@@ -1,0 +1,129 @@
+* { box-sizing: border-box; margin: 0; }
+html, body, #root { height: 100%; background: transparent; overflow: hidden; user-select: none; }
+body { font: 500 13px/1.2 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; color: #f4f3f8; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+:root { --soft: cubic-bezier(.22, 1, .36, 1); --ease: cubic-bezier(.2, .7, .2, 1); --spring: linear(0, .005, .019 1.8%, .079 3.9%, .476 13.5%, .663 19.1%, .738 22%, .8 25.1%, .852 28.4%, .894 32%, .928 36%, .953 40.5%, .972 45.6%, .985 51.6%, .997 67.3%, 1); }
+.stage { height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-right: 3px; }
+
+/* status label to the left of the dock */
+.label, .tiplabel {
+  padding: 8px 13px; border-radius: 999px; white-space: nowrap;
+  background: #111; border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+  opacity: 0; transform: translateX(6px); transition: opacity .24s var(--soft), transform .28s var(--soft);
+  pointer-events: none;
+}
+.label b, .tiplabel b { font-weight: 700; margin-left: 5px; }
+.label.on { opacity: 1; transform: none; }
+.label:not(.on) { display: none; }
+.label.err { color: #fecaca; border-color: rgba(248, 113, 113, .35); }
+
+.dock { display: flex; align-items: center; justify-content: flex-end; min-width: 20px; min-height: 56px; }
+/* idle hover zone stays ~20x56 so it does not cover scrollbars at the screen edge; it widens only once the tools or pill are shown */
+.dock:has(.tools), .dock:has(.pill) { min-width: 40px; min-height: 120px; }
+
+/* idle handle */
+.handle {
+  width: 8px; height: 36px; border-radius: 99px;
+  background: rgba(17, 17, 17, .6); border: 1.5px solid rgba(255, 255, 255, .62);
+  animation: in .3s var(--soft);
+}
+.handle.paused { border-color: rgba(255, 255, 255, .22); }
+.handle.notes { border-color: #f87171; }
+.handle.notes::after { content: ''; display: block; width: 4px; height: 4px; margin: 5px auto 0; border-radius: 50%; background: #f87171; animation: blink 1.6s ease-in-out infinite; }
+.mini.live .recdot { border-color: #f87171; }
+.mini.live .recdot::after { background: #f87171; animation: blink 1.6s ease-in-out infinite; }
+.handle.error { border-color: #f87171; }
+
+/* hover tools (mic + notes) */
+.tools { display: flex; flex-direction: column; align-items: center; gap: 8px; transform-origin: right center; }
+.tools > .tip { animation: morph .34s var(--soft) both; }
+.tools > .tip + .tip { animation-delay: .06s; }
+.tip { position: relative; display: flex; align-items: center; justify-content: center; }
+.tiplabel { position: absolute; right: calc(100% + 10px); }
+.tip:hover .tiplabel { opacity: 1; transform: none; }
+.mic {
+  width: 40px; height: 56px; border-radius: 14px; color: #fff; background: #111;
+  border: 1px solid rgba(255, 255, 255, .16); transition: transform .16s var(--ease), background .16s var(--ease);
+}
+.mic:hover { background: #1c1c1c; transform: scale(1.03); }
+.mic:active { transform: scale(.97); }
+.mini { width: 30px; height: 30px; border-radius: 50%; background: #111; border: 1px solid rgba(255, 255, 255, .16); transition: transform .16s var(--ease), background .16s var(--ease); }
+.mini:hover { background: #1c1c1c; transform: scale(1.06); }
+.mini:active { transform: scale(.95); }
+.recdot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #fff; display: grid; place-items: center; }
+.recdot::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+
+/* recording pill */
+.pill {
+  position: relative; width: 34px; height: 140px; border-radius: 17px; padding: 4px 0; /* 4px = the side gap (34 - 2 border - 24 button) / 2, so X and tick sit evenly from every edge */
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; --lvl: 0; isolation: isolate;
+  animation: grow .38s var(--spring); transition: height .3s var(--spring);
+}
+.pill.processing, .pill.done { height: 100px; }
+/* the capsule body breathes with the voice; drawn on a layer so the buttons never distort */
+.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #0a0a0a; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+.pill > * { position: relative; }
+
+.pbtn { width: 24px; height: 24px; border-radius: 50%; transition: transform .16s var(--ease), background .16s var(--ease); }
+.pbtn:hover { transform: scale(1.06); }
+.pbtn:active { transform: scale(.95); }
+.cancel { background: #3a3a3d; color: #e7e7ea; }
+.cancel:hover { background: #48484c; }
+.finish { background: #fff; color: #0a0a0a; }
+.finish:disabled { opacity: .35; cursor: default; transform: none; }
+
+.wave { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; padding: 10px 0; }
+.wave span { display: block; height: 2px; width: 26px; border-radius: 2px; background: #fff; will-change: transform; --s: calc(.2 + var(--lvl) * .6 * var(--b, 1)); /* silence = short lines, never dots */ transform: scaleX(var(--s)); animation: ripple 1s infinite ease-in-out; }
+.wave.quiet span { opacity: .75; }
+@keyframes ripple {
+  0%, 100% { transform: scaleX(var(--s)); }
+  20% { transform: scaleX(calc(var(--s) * 1.08)); }
+  40% { transform: scaleX(calc(var(--s) * 1.18)); }
+  80% { transform: scaleX(calc(var(--s) * 1.04)); }
+  90% { transform: scaleX(calc(var(--s) * 1.12)); }
+}
+.spin { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(from 90deg, transparent 0%, transparent 25%, #fff 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px)); animation: rot 1s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg); } }
+.doneTick { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #0a0a0a; background: #fff; animation: in .18s var(--ease); }
+
+@keyframes in { from { opacity: 0; transform: translateX(3px) scale(.97); } }
+@keyframes morph { from { opacity: 0; transform: translateX(8px) scale(.86); } }
+@keyframes grow { from { opacity: 0; transform: scaleY(.6); } }
+@keyframes blink { 50% { opacity: .25; } }
+@keyframes dot { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* done: just the tick in a small black ring, no pill */
+.doneOnly { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #0a0a0a; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 6px 18px rgba(0, 0, 0, .5); color: #0a0a0a; animation: tickIn .22s cubic-bezier(.22, 1, .36, 1), tickOut .15s ease-in .3s forwards; }
+.doneOnly svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: #fff; box-sizing: border-box; }
+@keyframes tickIn { from { opacity: 0; transform: scale(.85); } }
+@keyframes tickOut { to { opacity: 0; transform: scale(.92); } }
+
+/* ---- dock edges: left mirrors right; top/bottom lay the bar out horizontally */
+.dock { cursor: default; touch-action: none; }
+.stage.dock-left { flex-direction: row-reverse; padding: 0 0 0 3px; }
+.stage.dock-left .tiplabel { right: auto; left: calc(100% + 10px); }
+.stage.dock-left .tools { transform-origin: left center; }
+.stage.dock-top, .stage.dock-bottom { flex-direction: column-reverse; justify-content: flex-end; align-items: center; padding: 3px 0 0; gap: 8px; }
+.stage.dock-bottom { flex-direction: column; padding: 0 0 3px; }
+.dock-top .dock, .dock-bottom .dock { min-width: 56px; min-height: 20px; }
+.dock-top .dock:has(.tools), .dock-top .dock:has(.pill), .dock-bottom .dock:has(.tools), .dock-bottom .dock:has(.pill) { min-width: 120px; min-height: 40px; }
+.dock-top .handle, .dock-bottom .handle { width: 36px; height: 8px; }
+.dock-top .handle.notes::after, .dock-bottom .handle.notes::after { margin: 1px 0 0 40px; }
+.dock-top .tools, .dock-bottom .tools { flex-direction: row; }
+.dock-top .mic, .dock-bottom .mic { width: 56px; height: 40px; }
+.dock-top .tiplabel { right: auto; top: calc(100% + 10px); }
+.dock-bottom .tiplabel { right: auto; bottom: calc(100% + 10px); }
+.dock-top .pill, .dock-bottom .pill { width: 140px; height: 34px; flex-direction: row; padding: 0 4px; }
+.dock-top .pill.processing, .dock-bottom .pill.processing { width: 100px; height: 34px; }
+.dock-top .wave, .dock-bottom .wave { flex-direction: row; height: 100%; width: auto; padding: 0 10px; }
+.dock-top .wave span, .dock-bottom .wave span { width: 2px; height: 26px; transform: scaleY(var(--s)); animation-name: rippleY; }
+@keyframes rippleY {
+  0%, 100% { transform: scaleY(var(--s)); }
+  20% { transform: scaleY(calc(var(--s) * 1.08)); }
+  40% { transform: scaleY(calc(var(--s) * 1.18)); }
+  80% { transform: scaleY(calc(var(--s) * 1.04)); }
+  90% { transform: scaleY(calc(var(--s) * 1.12)); }
+}

@@ -1,0 +1,12 @@
+node_modules
+out
+dist
+# whisper.cpp binaries and speech models are large; see README "Building from source"
+vendor/
+# local data, logs and secrets
+*.log
+.env
+.env.*
+.claude/
+.DS_Store
+Thumbs.db

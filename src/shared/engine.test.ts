@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import { cleanup, resolveStyle, type CleanupOptions } from './cleanup'
+import { toBritish } from './british'
+import { HotkeyMachine } from './hotkeyMachine'
+
+const base: CleanupOptions = { british: true, rewrite: true, style: 'neutral', vocabulary: [], replacements: [], snippets: [], customRules: [] }
+const c = (t: string, o: Partial<CleanupOptions> = {}) => cleanup(t, { ...base, ...o })
+
+describe('cleanup', () => {
+  const cases: [string, string, Partial<CleanupOptions>?][] = [
+    ['Um, so I think, uh, we should go.', 'So I think we should go.'],
+    ['Meet on Tuesday. No wait, Wednesday. And, uh, send it.', 'Meet on Wednesday. And send it.'],
+    ['I I think the the plan is good.', 'I think the plan is good.'],
+    ['So, like, it was fine, you know, overall.', 'So, it was fine, overall.'],
+    ['Let us meet at 3, no wait, 4.', 'Let us meet at 4.'],
+    ['Send it to John, no wait, to Sarah.', 'Send it to Sarah.'],
+    ['I like apples. I hate pears. Scratch that. I love pears.', 'I like apples. I love pears.'],
+    ['Hello comma how are you question mark', 'Hello, how are you?'],
+    ['Hello comma, how are you question mark?', 'Hello, how are you?'],
+    ['Dear Sam. New paragraph. Thanks for coming.', 'Dear Sam.\n\nThanks for coming.'],
+    ['Put it on a new line please.', 'Put it on a new line please.'],
+    ['Shopping list bullet point milk bullet point eggs', 'Shopping list\n- Milk\n- Eggs'],
+    ['i think i\'m right', 'I think I\'m right'],
+    ['The color of the center is gray. We should organize and analyze it.', 'The colour of the centre is grey. We should organise and analyse it.'],
+    ['Thank you for watching.', ''],
+    ['Thank you.', 'Thank you.'],
+    ['I don\'t think it\'s ready and we can\'t ship.', 'I do not think it is ready and we cannot ship.', { style: 'formal' }],
+    ['Sounds good, see you soon.', 'sounds good, see you soon', { style: 'veryCasual' }],
+    ['Sounds good, see you soon.', 'Sounds good, see you soon', { style: 'casual' }],
+    ['I am on my way.', 'I am on my way', { style: 'veryCasual' }],
+    ['We use git hub and groq daily.', 'We use GitHub and Groq daily.', { vocabulary: ['GitHub', 'Groq'] }],
+    ['Ask jay deep about it.', 'Ask Jaideep about it.', { replacements: [{ from: 'jay deep', to: 'Jaideep' }] }],
+    ['My address.', '1 High Street, London', { snippets: [{ trigger: 'my address', text: '1 High Street, London' }] }],
+    ['Send them my sign off now.', 'Send them Best,\nJ now.', { snippets: [{ trigger: 'my sign off', text: 'Best,\nJ' }] }],
+    ['Call the team at ten.', 'Call the squad at ten.', { customRules: [{ find: 'team', replace: 'squad', regex: false }] }],
+    ['Bad rule stays safe.', 'Bad rule stays safe.', { customRules: [{ find: '(', replace: 'x', regex: true }] }],
+    ['Er ist hier, um zu helfen.', 'Er ist hier, um zu helfen.', { language: 'german' }],
+    ['The color is fine.', 'The color is fine.', { british: false }]
+  ]
+  for (const [input, want, opts] of cases) {
+    it(JSON.stringify(input), () => {
+      const a = c(input, opts)
+      expect(a).toBe(want)
+      expect(c(input, opts)).toBe(a) // deterministic: same input + settings = same output
+    })
+  }
+})
+
+describe('british', () => {
+  it('keeps size/prize words and handles case', () => {
+    expect(toBritish('Downsize the prize; REALIZE Organization favorite behavioral')).toBe('Downsize the prize; REALISE Organisation favourite behavioural')
+    expect(toBritish('Rigorous humorous glamorous')).toBe('Rigorous humorous glamorous')
+  })
+})
+
+describe('resolveStyle', () => {
+  const styles = { personal: 'casual', work: 'neutral', email: 'formal', other: 'neutral' } as const
+  it('picks the style of the detected app category', () => {
+    expect(resolveStyle(styles, 'WhatsApp.exe')).toBe('casual')
+    expect(resolveStyle(styles, 'OUTLOOK.EXE')).toBe('formal')
+    expect(resolveStyle(styles, 'chrome.exe')).toBe('neutral')
+    expect(resolveStyle(styles, '')).toBe('neutral')
+  })
+})
+
+describe('HotkeyMachine', () => {
+  it('double-tap then release = hands-free, double-tap again = stop', () => {
+    const m = new HotkeyMachine(400, 350)
+    expect(m.triggerDown(0)).toBe(null)
+    expect(m.triggerUp(80)).toBe(null)
+    expect(m.triggerDown(200)).toBe('start')
+    expect(m.triggerUp(280)).toBe('handsfree')
+    expect(m.triggerDown(5000)).toBe(null)
+    expect(m.triggerUp(5080)).toBe(null)
+    expect(m.triggerDown(5200)).toBe('stop')
+    expect(m.triggerUp(5260)).toBe(null)
+  })
+  it('double-tap and hold = push-to-talk', () => {
+    const m = new HotkeyMachine(400, 350)
+    m.triggerDown(0); m.triggerUp(60)
+    expect(m.triggerDown(150)).toBe('start')
+    expect(m.triggerDown(400)).toBe(null) // auto-repeat ignored
+    expect(m.triggerUp(3000)).toBe('stop')
+  })
+  it('slow taps do nothing; other keys break the pair', () => {
+    const m = new HotkeyMachine(400, 350)
+    m.triggerDown(0); m.triggerUp(50)
+    expect(m.triggerDown(900)).toBe(null)
+    m.triggerUp(950)
+    m.otherDown(false)
+    expect(m.triggerDown(1000)).toBe(null)
+  })
+  it('Esc cancels only while recording', () => {
+    const m = new HotkeyMachine()
+    expect(m.otherDown(true)).toBe(null)
+    m.triggerDown(0); m.triggerUp(50); m.triggerDown(100); m.triggerUp(150)
+    expect(m.otherDown(true)).toBe('cancel')
+    expect(m.recording).toBe(false)
+  })
+})
+
+describe('word safety (default off)', () => {
+  const safe = { rewrite: false }
+  it('strips sound tags', () => {
+    expect(c('[sniff] Hello there (clears throat) world *cough* ♪', safe)).toBe('Hello there world')
+  })
+  it('never changes words except for spoken self-corrections', () => {
+    expect(c('the color is red and and so', safe)).toBe('The color is red and and so')
+    expect(c('the color is red no wait blue', safe)).toBe('The color is blue')
+  })
+  it('fixes "oh no, a cat" style self-corrections but not ordinary speech', () => {
+    expect(c('I saw a dog. Oh no, a cat.', safe)).toBe('I saw a cat.')
+    expect(c('I saw a dog, oh no, a cat', safe)).toBe('I saw a cat')
+    expect(c('I have a dog. Sorry, I mean a cat.', safe)).toBe('I have a cat.')
+    expect(c('Oh no, the server is down.', safe)).toBe('Oh no, the server is down.')
+    expect(c('The build failed. Oh no, we lost the data.', safe)).toBe('The build failed. Oh no, we lost the data.')
+    expect(c("Sorry I'm late.", safe)).toBe("Sorry I'm late.")
+  })
+  it('still drops um/uh and fixes capitals', () => {
+    expect(c('um i think uh we should go.', safe)).toBe('I think we should go.')
+  })
+})
+
+describe('whisper artefacts', () => {
+  const safe = { rewrite: false }
+  it('removes chunk ellipses and keeps an end full stop', () => {
+    expect(c('I keep picking up my stuttering... and it keeps going...', safe)).toBe('I keep picking up my stuttering and it keeps going.')
+  })
+  it('drops invented youtube outros but keeps real speech', () => {
+    expect(c('Make it faster. Thank you for watching, and I will see you in the next video. Bye.', safe)).toBe('Make it faster. Bye.')
+    expect(c('with the YouTube Channel, Click the Like button to subscribe.', safe)).toBe('')
+    expect(c('I watched the video yesterday.', safe)).toBe('I watched the video yesterday.')
+  })
+})

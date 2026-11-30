@@ -1,0 +1,258 @@
+// Microphone capture (dictation) and mic + system-audio capture (meeting notes). The mic is opened only for the duration of one dictation, then fully released.
+import { silenceCut } from '../../../shared/notes'
+
+export interface Recording { data: Uint8Array; mime: string; durationMs: number; peak: number }
+
+/** Thrown when stop/cancel arrived while the mic was still opening; the just-opened tracks are already closed. */
+export class Superseded extends Error {}
+const closeStream = (s: MediaStream) => s.getTracks().forEach((t) => t.stop())
+
+/** 16 kHz mono 16-bit PCM WAV. */
+function encodeWav(chunks: Float32Array[]): Uint8Array {
+  const n = chunks.reduce((a, c) => a + c.length, 0)
+  const out = new DataView(new ArrayBuffer(44 + n * 2))
+  const str = (o: number, t: string) => [...t].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)))
+  str(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); out.setUint32(16, 16, true)
+  out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, 16000, true); out.setUint32(28, 32000, true)
+  out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, n * 2, true)
+  let o = 44
+  for (const c of chunks) for (const v of c) (out.setInt16(o, Math.round(Math.max(-1, Math.min(1, v)) * 32767), true), (o += 2))
+  return new Uint8Array(out.buffer)
+}
+
+export class Recorder {
+  private stream: MediaStream | null = null
+  private ctx: AudioContext | null = null
+  private node: ScriptProcessorNode | null = null
+  private chunks: Float32Array[] = []
+  private startedAt = 0
+  private raf = 0
+  private gen = 0 // bumped by every start/stop/cancel so a slow getUserMedia can tell it was superseded
+  peak = 0
+  // The speech is cut into segments at natural pauses and handed over while the user is still talking, so only the last bit is left to transcribe at the end.
+  private segLen = 0
+  private quietRun = 0
+  private segPeak = 0
+  private onSegment: (wav: Uint8Array) => void = () => {}
+  private onTail: ((r: number) => void) | null = null
+  private skip = 0 // samples dropped at start: the start tick plays while the mic opens and must not reach whisper
+
+  private cut(): void {
+    if (this.segPeak >= 0.004) this.onSegment(encodeWav(this.chunks))
+    this.chunks = []
+    this.segLen = this.quietRun = this.segPeak = 0
+  }
+
+  async start(deviceId: string, onBands: (bands: number[], rms: number) => void, onSegment: (wav: Uint8Array) => void = () => {}): Promise<void> {
+    this.onSegment = onSegment
+    const g = ++this.gen
+    const constraints = (id?: string): MediaStreamConstraints => ({
+      audio: { deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } // raw mic: browser suppression eats whispers
+    })
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints(deviceId || undefined))
+    } catch (e) {
+      if (!deviceId || g !== this.gen) throw e
+      stream = await navigator.mediaDevices.getUserMedia(constraints()) // chosen mic unplugged: fall back to default
+    }
+    // never leave a mic open that nobody owns (no hidden recording)
+    if (g !== this.gen) throw (closeStream(stream), new Superseded())
+    this.stream = stream
+    this.ctx = new AudioContext({ sampleRate: 16000 }) // Chromium resamples the mic to 16 kHz for whisper.cpp
+    const analyser = this.ctx.createAnalyser()
+    analyser.fftSize = 512
+    analyser.smoothingTimeConstant = 0.55
+    const src = this.ctx.createMediaStreamSource(this.stream)
+    src.connect(analyser)
+    // shortcut: ScriptProcessor is deprecated but needs no worklet file; swap to AudioWorklet if Chromium removes it
+    this.node = this.ctx.createScriptProcessor(1024, 1, 1) // 64 ms blocks: little audio left in flight at key release
+    this.chunks = []
+    this.skip = 2400
+    this.onTail = null
+    this.segLen = this.quietRun = this.segPeak = 0
+    this.node.onaudioprocess = (e) => {
+      let x = new Float32Array(e.inputBuffer.getChannelData(0))
+      if (this.skip > 0) {
+        const d = Math.min(this.skip, x.length)
+        this.skip -= d
+        x = x.subarray(d)
+        if (!x.length) return
+      }
+      this.chunks.push(x)
+      let s = 0
+      for (const v of x) s += v * v
+      const r = Math.sqrt(s / x.length)
+      this.segLen += x.length
+      this.segPeak = Math.max(this.segPeak, r)
+      this.quietRun = r < 0.003 ? this.quietRun + x.length : 0
+      // long dictations only: cut at the first 0.4 s pause after 20 s, never past 28 s (engine window is 30 s). Short ones go whole: whisper is far more accurate with the full sentence (benchmark WER 5.8% whole vs 9.3% cut at short pauses)
+      this.onTail?.(r)
+      if (!this.onTail && ((this.segLen >= 320000 && this.quietRun >= 6400) || this.segLen >= 448000)) this.cut()
+    }
+    const mute = this.ctx.createGain()
+    mute.gain.value = 0
+    src.connect(this.node)
+    this.node.connect(mute).connect(this.ctx.destination)
+    const time = new Float32Array(analyser.fftSize)
+    const freq = new Uint8Array(analyser.frequencyBinCount)
+    const tick = () => {
+      analyser.getFloatTimeDomainData(time)
+      analyser.getByteFrequencyData(freq)
+      let sum = 0
+      for (const v of time) sum += v * v
+      const rms = Math.sqrt(sum / time.length)
+      this.peak = Math.max(this.peak, rms)
+      // 6 speech bands (~90 Hz – 3.5 kHz at 16 kHz sample rate)
+      const bands = [3, 6, 11, 20, 36, 64, 110].slice(0, 6).map((lo, i, a) => {
+        const hi = a[i + 1] ?? 110
+        let m = 0
+        for (let k = lo; k < hi; k++) m = Math.max(m, freq[k])
+        return m / 255
+      })
+      onBands(bands, rms)
+      this.raf = requestAnimationFrame(tick)
+    }
+    tick()
+    this.peak = 0
+    this.startedAt = performance.now()
+  }
+
+  /** Empty recording (durationMs 0) if the mic never finished opening. */
+  async stop(): Promise<Recording> {
+    this.gen++
+    // keep recording briefly after key release so the last word is not clipped (Wispr: up to ~300 ms, early stop after 2 quiet 40 ms blocks)
+    if (this.node) await new Promise<void>((done) => {
+      let quiet = 0, n = 0
+      this.onTail = (r) => { n++; quiet = r < 0.003 ? quiet + 1 : 0; if (quiet >= 2 || n >= 5) done() }
+      setTimeout(done, 450) // safety if audio callbacks stall
+    })
+    this.onTail = null
+    const durationMs = this.stream ? performance.now() - this.startedAt : 0
+    const peak = this.peak
+    const data = encodeWav(this.segPeak >= 0.004 ? this.chunks : [])
+    this.release()
+    return { data, mime: 'audio/wav', durationMs, peak }
+  }
+
+  cancel(): void {
+    this.gen++
+    this.release()
+  }
+
+  private release(): void {
+    cancelAnimationFrame(this.raf)
+    this.peak = 0
+    this.stream?.getTracks().forEach((t) => t.stop())
+    void this.ctx?.close()
+    this.stream = null
+    this.ctx = null
+    if (this.node) this.node.onaudioprocess = null
+    this.node = null
+    this.chunks = []
+  }
+}
+
+/** Tiny soft "tick" (about 70 ms, quiet, low pitch) so the mic state is audible without being a jingle. */
+export function chime(up: boolean): void {
+  const ctx = new AudioContext()
+  const [f0, f1] = up ? [440, 330] : [340, 240]
+  const o = ctx.createOscillator()
+  const g = ctx.createGain()
+  const t = ctx.currentTime
+  o.type = 'sine'
+  o.frequency.setValueAtTime(f0, t)
+  o.frequency.exponentialRampToValueAtTime(f1, t + 0.06)
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(0.1, t + 0.004)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075)
+  o.connect(g).connect(ctx.destination)
+  o.start(t)
+  o.stop(t + 0.09)
+  setTimeout(() => void ctx.close(), 300)
+}
+
+/** Meeting notes capture: mic + system audio mixed to 16 kHz mono, cut into 20-30 s WAV chunks at quiet moments. Audio is never stored. */
+export class NotesRecorder {
+  private streams: MediaStream[] = []
+  private ctx: AudioContext | null = null
+  private node: ScriptProcessorNode | null = null
+  private buf: Float32Array = new Float32Array(0)
+  private emitted = 0 // samples already sent
+  private n = 0
+  private gen = 0
+
+  /** Resolves true when system audio is captured too, false for mic only. Throws Superseded if stop() came first. */
+  async start(deviceId: string, onChunk: (wav: Uint8Array, offsetMs: number, peak: number, final: boolean) => void): Promise<boolean> {
+    const g = ++this.gen
+    const got: MediaStream[] = []
+    const check = () => {
+      if (g !== this.gen) throw (got.forEach(closeStream), new Superseded())
+    }
+    got.push(await navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { ideal: deviceId } : undefined, channelCount: 1, echoCancellation: true, noiseSuppression: true } }))
+    check()
+    try {
+      // Windows loopback = everything the PC is playing (the other people on the call). Needs a video track to ask, which is dropped at once.
+      const sys = await navigator.mediaDevices.getDisplayMedia({ video: { width: 1, height: 1, frameRate: 1 }, audio: true })
+      sys.getVideoTracks().forEach((t) => (t.stop(), sys.removeTrack(t)))
+      if (sys.getAudioTracks().length) got.push(sys)
+      else closeStream(sys)
+    } catch { /* system audio unavailable: carry on with the mic only */ }
+    check()
+    this.streams = got
+    const ctx = (this.ctx = new AudioContext({ sampleRate: 16000 }))
+    const mix = ctx.createGain()
+    this.streams.forEach((s) => ctx.createMediaStreamSource(s).connect(mix))
+    // shortcut: ScriptProcessor again (see Recorder); swap to AudioWorklet if Chromium removes it
+    const node = (this.node = ctx.createScriptProcessor(4096, 1, 1))
+    const mute = ctx.createGain()
+    mute.gain.value = 0
+    mix.connect(node)
+    node.connect(mute).connect(ctx.destination)
+    this.buf = new Float32Array(0)
+    this.emitted = 0
+    this.n = 0
+    const send = (end: number, final: boolean) => {
+      const part = this.buf.subarray(0, end)
+      let peak = 0
+      for (let i = 0; i < part.length; i += 16) peak = Math.max(peak, Math.abs(part[i]))
+      const offset = (this.emitted / 16000) * 1000
+      onChunk(encodeWav([part]), offset, peak, final)
+      this.emitted += end
+      this.buf = this.buf.slice(end)
+    }
+    node.onaudioprocess = (e) => {
+      const x = e.inputBuffer.getChannelData(0)
+      const next = new Float32Array(this.buf.length + x.length)
+      next.set(this.buf)
+      next.set(x, this.buf.length)
+      this.buf = next
+      if (++this.n % 4 === 0) {
+        const cut = silenceCut(this.buf, 16000, 8, 13)
+        if (cut > 0) send(cut, false)
+      }
+    }
+    this.flush = () => send(this.buf.length, true)
+    return got.length > 1
+  }
+
+  private flush: () => void = () => {}
+
+  /** Sends whatever is left as the final chunk, then releases mic and system audio. */
+  stop(): void {
+    this.gen++
+    if (this.node) this.node.onaudioprocess = null
+    this.flush()
+    this.release()
+  }
+
+  private release(): void {
+    this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()))
+    void this.ctx?.close()
+    this.streams = []
+    this.ctx = null
+    this.node = null
+    this.buf = new Float32Array(0)
+    this.flush = () => {}
+  }
+}

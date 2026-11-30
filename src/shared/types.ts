@@ -1,0 +1,127 @@
+// neutral = "Formal" in the UI (caps + full punctuation); formal is the strict legacy mode that expands contractions
+export type Style = 'formal' | 'neutral' | 'casual' | 'veryCasual'
+
+export interface Replacement { from: string; to: string }
+export interface Snippet { trigger: string; text: string }
+export interface CustomRule { find: string; replace: string; regex: boolean }
+
+export interface Settings {
+  triggerKey: string
+  doubleTapMs: number
+  holdMs: number
+  micDeviceId: string
+  language: string
+  threads: number // whisper.cpp CPU threads
+  british: boolean
+  rewrite: boolean // off: only capitals, punctuation and um/uh change. on: also British spelling, spoken corrections, repeated-word collapse
+  styles: Record<'personal' | 'work' | 'email' | 'other', Style>
+  vocabulary: string[]
+  replacements: Replacement[]
+  snippets: Snippet[]
+  customRules: CustomRule[]
+  historyDays: number // 0 = don't keep, -1 = forever
+  theme: 'system' | 'dark' | 'light'
+  sounds: boolean
+  launchAtLogin: boolean
+  onboarded: boolean
+  paused: boolean
+  vaultSync: boolean // learn spelling from an Obsidian vault
+  vaultPath: string
+  vaultHidden: string[] // vault terms the user switched off
+  meetingDetect: boolean // offer to take notes when a call window appears
+  handsfreeKeys: string[] // uiohook key names, left/right merged ('Ctrl', 'Meta'); press once to start, again to stop. [] = off
+  holdKeys: string[] // hold to talk, release to finish. [] = off
+  lists: 'spoken' | 'auto' | 'autoNoChat' // spoken = only "bullet point"; auto = 3+ items become bullets
+  emailLayout: 'off' | 'emailApps' | 'anyApp'
+  userName: string // sign-off name for emails
+  engineMode: 'local' | 'groq' | 'localThenGroq' | 'groqThenLocal' // groqThenLocal: Groq first, this PC's engine as backup
+  localModel: 'turbo' | 'small' // turbo needs a GPU; small runs on any CPU
+  groqKey: string // stored encrypted by the main process ('enc:' + base64); the dashboard only sees whether one is set
+  groqFormat: boolean // optional AI cleanup via Groq (text only): backtracking, false starts, lists, emails; rejected if it adds any word
+  notesKeys: string[] // meeting notes start/stop
+  dock: 'right' | 'left' | 'top' | 'bottom' // screen edge of the bar; it follows the mouse to other screens while idle
+}
+
+export interface HistoryItem {
+  id: string
+  at: number
+  raw: string
+  text: string
+  app: string
+  words: number
+  durationMs: number
+  via?: 'groq' | 'local' // which engine produced the text
+}
+
+export interface Stats {
+  words: number; seconds: number; dictations: number; byDay: Record<string, number>
+  fixes: { fillers: number; corrections: number; dictionary: number; spelling: number; commands: number }
+  byApp: Record<string, number>; byCategory: Record<string, number>; byHour: number[]; longest: number
+}
+
+export interface AppState {
+  settings: Settings
+  engine: { state: 'starting' | 'ready' | 'error'; model: string; threads: number; error?: string }
+  setup: { gpu: string; strongGpu: boolean; models: Record<'turbo' | 'small', boolean>; download: { model: string; pct: number; error?: string } | null; switching: { step: string; mode: string; model: string | null; error?: string } | null }
+  history: HistoryItem[]
+  stats: Stats
+  platform: string
+  hasFailed: boolean
+  vault: VaultState
+  meetings: Meeting[]
+}
+
+export interface VaultState { terms: string[]; syncedAt: number; files: number; scanning: boolean; error?: string; snippets?: Snippet[] }
+
+export const TRIGGER_KEYS = ['CapsLock', 'CtrlRight', 'AltRight', 'F13', 'F14', 'F15', 'F16', 'F17', 'F18', 'F19', 'F20', 'F21', 'F22', 'F23', 'F24']
+
+export const DEFAULT_SETTINGS: Settings = {
+  triggerKey: 'CapsLock',
+  doubleTapMs: 400,
+  holdMs: 350,
+  micDeviceId: '',
+  language: 'en',
+  threads: 8,
+  british: false,
+  rewrite: false,
+  styles: { personal: 'casual', work: 'neutral', email: 'neutral', other: 'neutral' },
+  vocabulary: ['Murmur'],
+  replacements: [],
+  snippets: [],
+  customRules: [],
+  historyDays: 30,
+  theme: 'system',
+  sounds: true,
+  launchAtLogin: false,
+  onboarded: false,
+  paused: false,
+  vaultSync: false,
+  vaultPath: '',
+  vaultHidden: [],
+  meetingDetect: true,
+  handsfreeKeys: ['Ctrl', 'Meta'],
+  holdKeys: ['Ctrl', 'Alt'],
+  lists: 'autoNoChat',
+  emailLayout: 'emailApps',
+  userName: '',
+  engineMode: 'local',
+  localModel: 'turbo',
+  groqKey: '',
+  groqFormat: false,
+  notesKeys: ['Ctrl', 'Alt', 'N'],
+  dock: 'right'
+}
+
+// ---- meeting notes (Notetaker)
+export interface MeetingLine { t: number; text: string } // t = ms since the meeting started
+export interface ActionItem { text: string; owner?: string; due?: string }
+export interface NotesSummary { summary: string[]; actions: ActionItem[]; decisions: string[]; questions: string[]; terms: string[] }
+export interface Meeting {
+  id: string
+  title: string
+  app: string
+  startedAt: number
+  endedAt: number // 0 while recording
+  transcript: MeetingLine[]
+  summary: NotesSummary | null
+}
