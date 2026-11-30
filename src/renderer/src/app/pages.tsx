@@ -119,6 +119,15 @@ export function Home({ s }: P) {
         </div>
       )}
       {retry && <p className="muted small">{retry}</p>}
+      {s.update && (
+        <div className="banner">
+          <Icon name="refresh" size={16} />
+          <span className="grow">Murmur {s.update.version} is available. Download it and run it over this one; your settings stay.</span>
+          <button className="btn small" onClick={() => api.invoke('open:url', s.update!.url)}>
+            Download
+          </button>
+        </div>
+      )}
 
       <div className="stats">
         {[
@@ -545,6 +554,7 @@ function EngineTest() {
 }
 
 export function SettingsPage({ s, update }: P) {
+  const [upd, setUpd] = useState('')
   const st = s.settings
   const [mics, setMics] = useState<MediaDeviceInfo[]>([])
   useEffect(() => {
@@ -635,7 +645,7 @@ export function SettingsPage({ s, update }: P) {
       <Card title="Privacy" icon="shield">
         <ul className="privacy">
           <li>
-            <b>Fully offline.</b> Speech recognition runs on this PC. Audio, transcripts and history never leave it, and outside requests are blocked.
+            <b>Fully offline.</b> Speech recognition runs on this PC. Audio, transcripts and history never leave it. The only outside connections are the one-off model download, Groq if you switch it on, and an update check you can turn off.
           </li>
           <li>
             <b>No AI rewriting.</b> Cleanup, dictionary, snippets and styles are plain rules that give the same result every time.
@@ -663,6 +673,20 @@ export function SettingsPage({ s, update }: P) {
         </Row>
         <Row label="Launch at login" hint="Starts quietly in the system tray.">
           <Toggle on={st.launchAtLogin} onChange={(v) => update({ launchAtLogin: v })} label="Launch at login" />
+        </Row>
+        <Row label="Check for updates" hint="Asks GitHub for a newer version at startup. Nothing is downloaded or installed without you.">
+          <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Check for updates" />
+          <button
+            className="btn ghost small"
+            onClick={async () => {
+              setUpd('Checking…')
+              const r = await api.invoke<{ ok: boolean }>('update:check')
+              setUpd(r.ok ? 'Checked.' : 'Could not reach GitHub.')
+            }}
+          >
+            Check now
+          </button>
+          {upd && <span className="muted small">{upd}</span>}
         </Row>
         <Row label="Setup" hint="Walk through name, engine, shortcuts and the mic test again.">
           <button className="btn ghost small" onClick={() => update({ onboarded: false })}>

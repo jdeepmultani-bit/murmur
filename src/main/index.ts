@@ -18,6 +18,7 @@ import { applyVault, scan as scanVault, stopVault } from './vault'
 import { applyMeetingSettings, initMeetings, notesError, onChunk, removeMeeting, saveToVault, setNotesShortcut, stopMeetings, toggleNotes } from './meetings'
 import { captureCombo, foregroundApp, foregroundTitle, insertText, keysDown, setOnEscape, startKeyHook, stopKeyHook } from './platform'
 import { allowedUrl } from './net'
+import { checkForUpdate, type UpdateInfo } from './updates'
 import { displayAt, dockBounds, nearestEdge, onAnyDisplay, type Disp, type Dock } from '../shared/placement'
 
 const vendor = (...p: string[]) => app.isPackaged ? path.join(process.resourcesPath, ...p) : path.join(__dirname, '../../vendor', ...p)
@@ -254,9 +255,14 @@ async function processAudio(id: number, audio: Uint8Array, mime: string, duratio
 // ---------------------------------------------------------------- state + settings
 function state(): AppState {
   setup.models = { turbo: !!modelPath('turbo', bundled), small: !!modelPath('small', bundled) }
-  return { settings: { ...db.settings, groqKey: db.settings.groqKey ? 'set' : '' }, setup, engine: engine.status, history: db.history, stats: db.stats, platform: process.platform, hasFailed: !!failed, vault: db.vault, meetings: db.meetings }
+  return { settings: { ...db.settings, groqKey: db.settings.groqKey ? 'set' : '' }, setup, engine: engine.status, history: db.history, stats: db.stats, platform: process.platform, hasFailed: !!failed, update: newerRelease, vault: db.vault, meetings: db.meetings }
 }
 const pushState = () => dash?.webContents.send('state', state())
+let newerRelease: UpdateInfo | null = null
+async function autoUpdateCheck(): Promise<void> {
+  if (!db.settings.checkUpdates) return
+  try { newerRelease = await checkForUpdate(app.getVersion()); pushState() } catch { /* offline: try again later */ }
+}
 
 function applySettings(s: Settings): void {
   machine.doubleTapMs = s.doubleTapMs
@@ -281,6 +287,8 @@ function registerIpc(): void {
     if (patch.threads) engine.setThreads(db.settings.threads)
     if ('vaultSync' in patch || 'vaultPath' in patch) applyVault()
     if ('meetingDetect' in patch) applyMeetingSettings()
+    if (patch.checkUpdates) void autoUpdateCheck()
+    if (patch.checkUpdates === false) newerRelease = null
     applySettings(db.settings)
     pushState()
   })
@@ -337,7 +345,10 @@ function registerIpc(): void {
   ipcMain.handle('win:minimise', () => dash?.minimize())
   ipcMain.handle('win:close', () => dash?.hide())
   ipcMain.handle('open:url', (_e, url: string) => {
-    if (['ms-settings:privacy-microphone', 'https://console.groq.com/keys', 'https://console.groq.com/settings/limits'].includes(url)) void shell.openExternal(url)
+    if (['ms-settings:privacy-microphone', 'https://console.groq.com/keys', 'https://console.groq.com/settings/limits', newerRelease?.url].includes(url)) void shell.openExternal(url)
+  })
+  ipcMain.handle('update:check', async () => {
+    try { newerRelease = await checkForUpdate(app.getVersion()); pushState(); return { ok: true } } catch { return { ok: false } }
   })
   ipcMain.handle('dictate:toggle', () => (phase === 'idle' ? start(true) : stop()))
   ipcMain.handle('dictate:stop', () => stop())
@@ -684,6 +695,8 @@ else {
     })
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
+    setTimeout(() => void autoUpdateCheck(), 15_000)
+    setInterval(() => void autoUpdateCheck(), 24 * 3600_000)
     // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk
     if (userDownloaded('turbo') && fs.existsSync(bundled(MODELS.turbo.file)) && fs.statSync(bundled(MODELS.turbo.file)).size === MODELS.turbo.bytes) {
       try { removeModel('turbo') } catch { /* in use elsewhere: try again next start */ }

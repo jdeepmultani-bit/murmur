@@ -22,6 +22,7 @@ export interface Settings {
   historyDays: number // 0 = don't keep, -1 = forever
   theme: 'system' | 'dark' | 'light'
   sounds: boolean
+  checkUpdates: boolean // ask GitHub for a newer release at startup; off = no connection at all
   launchAtLogin: boolean
   onboarded: boolean
   paused: boolean
@@ -67,6 +68,7 @@ export interface AppState {
   stats: Stats
   platform: string
   hasFailed: boolean
+  update: { version: string; url: string } | null // newer release found on GitHub
   vault: VaultState
   meetings: Meeting[]
 }
@@ -92,6 +94,7 @@ export const DEFAULT_SETTINGS: Settings = {
   historyDays: 30,
   theme: 'system',
   sounds: true,
+  checkUpdates: true,
   launchAtLogin: false,
   onboarded: false,
   paused: false,

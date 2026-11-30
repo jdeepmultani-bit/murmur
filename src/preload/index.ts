@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 const INVOKE = new Set([
   'state:get', 'settings:set', 'engine:test', 'history:delete', 'history:clear', 'clipboard:copy', 'retry',
-  'win:minimise', 'win:close', 'open:url', 'dictate:toggle', 'dictate:stop', 'dictate:cancel', 'dash:open', 'vault:pick', 'vault:rescan', 'notes:toggle', 'notes:delete', 'notes:save', 'hotkey:capture', 'engine:switch', 'setup:test', 'ai:test'
+  'win:minimise', 'win:close', 'open:url', 'dictate:toggle', 'dictate:stop', 'dictate:cancel', 'dash:open', 'vault:pick', 'vault:rescan', 'notes:toggle', 'notes:delete', 'notes:save', 'hotkey:capture', 'engine:switch', 'setup:test', 'ai:test', 'update:check'
 ])
 const SEND = new Set(['overlay:drag', 'overlay:audio', 'dictate:chunk', 'overlay:micError', 'overlay:mouse', 'notes:chunk', 'notes:error'])
 const ON = new Set(['state', 'cmd', 'navigate'])

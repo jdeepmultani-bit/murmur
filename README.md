@@ -4,7 +4,7 @@
 
 Murmur is a voice-dictation app for Windows in the same spirit as [Wispr Flow](https://wisprflow.ai): fast dictation anywhere, with filler words and false starts cleaned up as you go. The difference is where it runs and what it knows about you. Cloud dictation tools send your voice to a server. Murmur does the transcription on your own graphics card or processor, works with the internet off, and can learn your vocabulary from your own notes.
 
-> Status: v1.3.1, first public release. Windows 10 and 11 (64-bit) only.
+> Status: v1.4.0. Windows 10 and 11 (64-bit) only.
 
 [Download the latest installer](https://github.com/jdeepmultani-bit/murmur/releases/latest)
 
@@ -15,7 +15,7 @@ Murmur is a voice-dictation app for Windows in the same spirit as [Wispr Flow](h
 | **Offline** | Dictation works with no internet once a speech model is installed. No audio leaves your PC in local mode. |
 | **Your second brain** | Point it at an Obsidian vault (or any folder of Markdown notes) and it learns the names, projects and jargon you actually write, so they're spelled right. Read-only and local. |
 | **Pick your engine** | Graphics card (Vulkan), Processor (CPU), or the optional Groq cloud engine. Mix them: use Groq first with your PC as the backup, or the other way round. |
-| **No accounts, no telemetry** | Nothing to sign up for. The app's own pages can't make network requests. |
+| **No accounts, no telemetry** | Nothing to sign up for. The app's own pages can't make network requests. An optional update check can be switched off. |
 | **Safe engine switching** | A model is downloaded, checked against a SHA-256, and proven on a real spoken test phrase before it replaces your working engine. A failed switch leaves the old one running. |
 
 ## Features
@@ -54,6 +54,7 @@ Your key is encrypted with Windows DPAPI and never shown back in the interface.
 | Dictation with the Graphics card or Processor engine | No, after the model is installed |
 | Downloading a speech model | **Yes, once.** From Hugging Face, checked against a SHA-256 before use. |
 | Groq transcription or AI cleanup (optional) | Yes |
+| Update check (optional, on by default) | Yes. Asks GitHub for the latest release number. |
 | Settings, history, dictionary, vault sync, meeting transcripts | No. Stored on your PC. |
 
 ## Your second brain
@@ -70,7 +71,9 @@ Murmur reads an Obsidian vault, or any folder of Markdown notes, to build its di
 
 ## Updating
 
-Each version is published as a GitHub Release with the installer attached. To update, download the newer installer and run it over your existing install. Your settings, history and downloaded models are kept. An in-app "update available" check is planned but not built yet.
+Murmur checks GitHub for a newer release a few seconds after it starts, then once a day. If there is one, a banner on the Home page offers a **Download** button that opens the release page. Download the installer and run it over your existing install: your settings, history and downloaded models are kept. Nothing is downloaded or installed automatically.
+
+This check is the only connection Murmur makes on its own, and it sends nothing but a standard request for the latest release. Turn it off in Settings > Check for updates and Murmur makes no connection at all. Versions before 1.4.0 don't have the check, so install 1.4.0 once by hand.
 
 ## Privacy
 
@@ -110,7 +113,7 @@ The `vendor/` folder (git-ignored) holds the speech engine, which you supply:
 
 ## Contributing
 
-Issues and pull requests are welcome. Good first areas: clearer error messages when the engine fails to start, more cleanup rules with tests, an in-app update check, and macOS groundwork. Please run `npm test` and `npm run typecheck` before opening a PR, and keep changes focused.
+Issues and pull requests are welcome. Good first areas: clearer error messages when the engine fails to start, more cleanup rules with tests, one-click update installs, and macOS groundwork. Please run `npm test` and `npm run typecheck` before opening a PR, and keep changes focused.
 
 ## Credits
 
