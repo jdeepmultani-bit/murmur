@@ -30,6 +30,17 @@ export function sentences(lines: MeetingLine[]): string[] {
 }
 
 const trimSentence = (s: string) => s.replace(/\s+/g, ' ').trim()
+const LEAD = /^(?:(?:and|so|but|well|yeah|yes|okay|ok|right|like|then|also|um|uh|basically|actually|i mean|you know)[,\s]+)+/i
+/** One short line from a spoken sentence: drops lead-in chatter, cuts long ones at a clause boundary. */
+export function brief(s: string, max = 16): string {
+  let t = trimSentence(s).replace(LEAD, '').replace(/\s+([,.;!?])/g, '$1')
+  if (wc(t) > max) {
+    const head = t.split(' ').slice(0, max).join(' ')
+    const cut = Math.max(head.lastIndexOf(','), head.lastIndexOf(';'), head.lastIndexOf(' and '), head.lastIndexOf(' but '))
+    t = (cut > head.length * 0.5 ? head.slice(0, cut) : head).replace(/[,;:\s]+$/, '') + '…'
+  }
+  return t ? t[0].toUpperCase() + t.slice(1) : t
+}
 const isQuestion = (s: string) => s.endsWith('?') || QUESTION_START.test(s)
 
 /** boost: extra terms (e.g. from the Obsidian dictionary) that should rank higher. */
@@ -55,7 +66,7 @@ export function summarise(lines: MeetingLine[], boost: string[] = []): NotesSumm
     return sc
   })
 
-  const k = Math.min(8, Math.max(3, Math.ceil(N * 0.1)))
+  const k = Math.min(5, Math.max(3, Math.ceil(N * 0.05)))
   const chosen: number[] = []
   const jac = (a: number, b: number) => {
     const A = new Set(toks[a]), B = new Set(toks[b])
@@ -74,7 +85,7 @@ export function summarise(lines: MeetingLine[], boost: string[] = []): NotesSumm
   const decisions: string[] = []
   const questions: string[] = []
   sents.forEach((s, i) => {
-    const text = trimSentence(s)
+    const text = brief(s)
     const request = ACTION[2].test(s)
     if ((request || (!s.endsWith('?') && (ACTION.some((r) => r.test(s)) || OWNER.test(s))))) {
       const item: ActionItem = { text }
@@ -97,11 +108,11 @@ export function summarise(lines: MeetingLine[], boost: string[] = []): NotesSumm
   const terms = [...termScore].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).slice(0, 5).map(([w]) => w)
 
   return {
-    summary: chosen.map((i) => trimSentence(sents[i])),
+    summary: chosen.map((i) => brief(sents[i], 20)),
     // an action with a deadline is likelier real: list those first, keep spoken order inside each group
-    actions: [...actions.filter((a) => a.due), ...actions.filter((a) => !a.due)].slice(0, 12),
-    decisions: decisions.slice(0, 8),
-    questions: questions.slice(0, 8),
+    actions: [...actions.filter((a) => a.due), ...actions.filter((a) => !a.due)].slice(0, 6),
+    decisions: decisions.slice(0, 4),
+    questions: questions.slice(0, 4),
     terms
   }
 }

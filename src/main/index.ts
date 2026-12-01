@@ -6,7 +6,7 @@ import { ComboMachine, HotkeyMachine, PushToTalk, type ComboAction } from '../sh
 import { categoryOf, isChat } from '../shared/appCategory'
 import { detectGpu, download, MODELS, modelPath, remove as removeModel, userDownloaded, type ModelId } from './models'
 import { switchEngine, type Target } from '../shared/engineSwitch'
-import { GroqError, groqClean, groqTranscribe, warmGroq } from './groq'
+import { GroqError, groqClean, groqNotes, groqTranscribe, warmGroq } from './groq'
 import { safeEdit } from '../shared/aiGuard'
 import { type AppState, type Settings } from '../shared/types'
 import { addHistory, clearHistory, db, deleteHistory, load, saveSettings } from './store'
@@ -16,7 +16,7 @@ import { mergeSnippets } from '../shared/vaultSnippets'
 import { dropPhantomThanks } from '../shared/phantom'
 import { applyVault, scan as scanVault, stopVault } from './vault'
 import { applyMeetingSettings, initMeetings, notesError, onChunk, removeMeeting, saveToVault, setNotesShortcut, stopMeetings, toggleNotes } from './meetings'
-import { captureCombo, foregroundApp, foregroundTitle, insertText, keysDown, setOnEscape, startKeyHook, stopKeyHook } from './platform'
+import { captureCombo, foregroundApp, foregroundTitle, insertText, keysDown, leftButtonDown, setOnEscape, startKeyHook, stopKeyHook } from './platform'
 import { allowedUrl } from './net'
 import { checkNow, clearUpdate, currentUpdate, initUpdates, installNow } from './updates'
 import { displayAt, dockBounds, nearestEdge, onAnyDisplay, type Disp, type Dock } from '../shared/placement'
@@ -238,7 +238,7 @@ async function processAudio(id: number, audio: Uint8Array, mime: string, duratio
     if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
     if (!text) return void toOverlay('empty')
     const via = sttVia
-    await insertText(text.endsWith('\n') ? text : text + ' ')
+    await insertText(text.endsWith('\n') ? text : text + ' ', db.settings.keepClipboard)
     addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: targetApp, words: wordCount(text), durationMs, via: via === 'groq' ? 'groq' : 'local' }, fx)
     failed = null
     if (via === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
@@ -381,9 +381,10 @@ function registerIpc(): void {
   })
   ipcMain.on('overlay:mouse', (_e, inside: boolean) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }))
   // drag the line to any screen edge, also while recording; 'end' snaps, 'cancel' (lost pointer, Esc) puts it back
-  ipcMain.on('overlay:drag', (e, what: 'start' | 'end' | 'cancel') => {
+  ipcMain.on('overlay:drag', (e, what: 'arm' | 'start' | 'end' | 'cancel') => {
     if (!fromOverlay(e)) return
-    if (what === 'start') beginDrag()
+    if (what === 'arm') armDrag()
+    else if (what === 'start') beginDrag()
     else endDrag(what === 'end')
   })
 
@@ -524,6 +525,20 @@ function showTargets(d: Disp): BrowserWindow {
   return t
 }
 
+/** Button pressed on the line: once the real left button has moved the cursor 5 px, the drag starts; releasing it snaps. Works from the OS button state, so it does not depend on the page's pointer events. */
+let armTimer: NodeJS.Timeout | null = null
+function armDrag(): void {
+  if (armTimer) clearInterval(armTimer)
+  const p0 = screen.getCursorScreenPoint()
+  const stop = (): void => { if (armTimer) clearInterval(armTimer); armTimer = null }
+  armTimer = setInterval(() => {
+    if (!leftButtonDown()) return stop()
+    const p = screen.getCursorScreenPoint()
+    if (Math.hypot(p.x - p0.x, p.y - p0.y) >= 5) { stop(); beginDrag() }
+  }, 16)
+  setTimeout(stop, 3000)
+}
+
 function beginDrag(): void {
   endDrag(false)
   if (!overlay) return
@@ -539,6 +554,7 @@ function beginDrag(): void {
     timer: setInterval(() => {
       try {
         if (!drag || !overlay) return endDrag(false)
+        if (!leftButtonDown()) return endDrag(true) // released: snap to the nearest edge
         const p = screen.getCursorScreenPoint()
         const all = allDisplays()
         if (!all.some((x) => p.x >= x.workArea.x && p.x < x.workArea.x + x.workArea.width && p.y >= x.workArea.y && p.y < x.workArea.y + x.workArea.height)) {
@@ -709,7 +725,7 @@ else {
     if (db.settings.onboarded && useLocal() && !curModel()) showDash('settings') // model missing (e.g. after an update): the engine card offers the download
     void detectGpu().then((g) => ((setup = { ...setup, gpu: g.gpu, strongGpu: g.strong }), pushState()))
     applyVault(pushState)
-    initMeetings({ transcribe: notesTranscribe, vocabulary: () => [], dictating: () => phase !== 'idle', toOverlay, push: pushState, isOverlay })
+    initMeetings({ transcribe: notesTranscribe, vocabulary: () => [], dictating: () => phase !== 'idle', toOverlay, push: pushState, isOverlay, aiNotes: async (t) => { const k = groqKey(); return db.settings.groqFormat && k ? groqNotes(t, k) : null } })
     registerIpc()
     createOverlay()
     watchDisplays()

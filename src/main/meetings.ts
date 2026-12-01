@@ -17,6 +17,7 @@ export interface MeetingDeps {
   toOverlay: (cmd: string, payload?: Record<string, unknown>) => void
   push: () => void
   isOverlay: (frame: WebFrameMain | null) => boolean // only the overlay recorder may capture system audio
+  aiNotes?: (transcript: string) => Promise<{ summary: string[]; actions: string[]; decisions: string[]; questions: string[] } | null> // optional Groq notes
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -54,10 +55,18 @@ function finish(id: string): void {
   if (finalising) clearTimeout(finalising)
   finalising = null
   live.endedAt = Date.now()
-  live.summary = summarise(live.transcript, db.vault.terms)
-  saveMeeting(live)
+  const m = live
+  m.summary = summarise(m.transcript, db.vault.terms)
+  saveMeeting(m)
   live = null
   deps.push()
+  // Groq's shorter notes replace the offline ones a moment later; the offline ones stay if Groq is off, slow or fails
+  void deps.aiNotes?.(m.transcript.map((l) => l.text).join(' ')).then((ai) => {
+    if (!ai || !m.summary) return
+    m.summary = { ...m.summary, summary: ai.summary, actions: ai.actions.map((text) => ({ text })), decisions: ai.decisions, questions: ai.questions }
+    saveMeeting(m)
+    deps.push()
+  })
 }
 
 /** A chunk of 16 kHz mono WAV from the overlay recorder. */

@@ -22,6 +22,7 @@ export interface Settings {
   historyDays: number // 0 = don't keep, -1 = forever
   theme: 'system' | 'dark' | 'light'
   sounds: boolean
+  keepClipboard: boolean // leave each dictation on the clipboard (on); off puts back what was there before
   checkUpdates: boolean // ask GitHub for a newer release at startup; off = no connection at all
   launchAtLogin: boolean
   onboarded: boolean
@@ -94,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   historyDays: 30,
   theme: 'system',
   sounds: true,
+  keepClipboard: true,
   checkUpdates: true,
   launchAtLogin: false,
   onboarded: false,

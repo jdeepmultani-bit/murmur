@@ -99,8 +99,10 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
         </>
       )}
 
-      <section className="ntSec">
-        <h4>Transcript</h4>
+      <details className="ntSec ntTx" open={live}>
+        <summary>
+          <h4>Full transcript</h4>
+        </summary>
         {m.transcript.length ? (
           <div className="ntTranscript">
             {m.transcript.map((l, i) => (
@@ -113,7 +115,7 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
         ) : (
           <p className="muted small">{live ? 'Listening… the first lines appear after about 20 seconds of speech.' : 'No speech was transcribed.'}</p>
         )}
-      </section>
+      </details>
     </div>
   )
 }

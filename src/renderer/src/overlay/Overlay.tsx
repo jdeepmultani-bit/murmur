@@ -170,26 +170,18 @@ export function Overlay() {
         onPointerDown={(e) => {
           if (e.button !== 0) return
           drag.current = { x: e.screenX, y: e.screenY, on: false }
-          e.currentTarget.setPointerCapture(e.pointerId)
+          api.send('overlay:drag', 'arm') // main follows the real mouse button from here
         }}
         onPointerMove={(e) => {
           const d = drag.current
           if (!d || d.on || Math.hypot(e.screenX - d.x, e.screenY - d.y) < 5) return
-          d.on = true
-          api.send('overlay:drag', 'start')
+          d.on = true // main starts the drag; this only stops the release from counting as a click
         }}
         onPointerUp={() => {
-          if (drag.current?.on) (swallowClick.current = true), api.send('overlay:drag', 'end')
+          if (drag.current?.on) swallowClick.current = true
           drag.current = null
         }}
-        onLostPointerCapture={() => {
-          if (drag.current?.on) api.send('overlay:drag', 'end')
-          drag.current = null
-        }}
-        onPointerCancel={() => {
-          if (drag.current?.on) api.send('overlay:drag', 'cancel')
-          drag.current = null
-        }}
+        onPointerCancel={() => (drag.current = null)}
         onClickCapture={(e) => swallowClick.current && ((swallowClick.current = false), e.stopPropagation())}
       >
         {phase === 'done' ? (

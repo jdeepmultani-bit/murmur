@@ -75,3 +75,19 @@ describe('meeting detection', () => {
     expect([true, true, true, false, false, false].map((h) => d.push(h))).toEqual([null, 'start', null, null, null, 'stop'])
   })
 })
+
+describe('short notes', () => {
+  const talk = [
+    "Thank you. okay yeah so I'll just show you I've done something similar actually but I just use free LLMs.",
+    "I don't know what there was a problem was messing with it before anyway so if you go to outreach go to drafts So if I click on this one with 129 and I can just I'll show you what's going on here so we have 129 drafted and if I select them all now I can select which email I've only got this email selected now and I can select them all yep approve them all as well and I have an option to use all the accounts, use my personal one, I didn't name that one, but that's just a test address, it's only on weekdays I'm sending it then I can choose 15 emails per day as the cap and I will send them from 9 o'clock to 5 o'clock and it actually did this.",
+    "I'll check on that, but I'm pretty sure, like, If I come down here, it says you can set a daily cap for each email.",
+    "Yeah, I need to put it on the cloud.",
+    "We agreed email warming and verified leads should come before sending at scale."
+  ].map((text, i) => ({ t: i * 1000, text }))
+  it('every bullet and action is short', () => {
+    const s = summarise(talk)
+    for (const x of [...s.summary, ...s.actions.map((a) => a.text), ...s.decisions]) expect(x.split(/\s+/).length).toBeLessThanOrEqual(21)
+    expect(s.summary.length).toBeLessThanOrEqual(5)
+    expect(s.actions.length).toBeLessThanOrEqual(6)
+  })
+})

@@ -74,6 +74,40 @@ function emailSpacing(t: string): string {
 
 let cleanPausedUntil = 0
 
+const NOTES_PROMPT = `You write short meeting notes from a transcript. Reply with JSON only: {"summary": string[], "actions": string[], "decisions": string[], "questions": string[]}.
+- summary: 3 to 5 bullets, each under 18 words, plain language, what was discussed or concluded.
+- actions: at most 5 short imperative tasks (under 12 words), only things someone clearly committed to do. Empty if none.
+- decisions: only real decisions made, under 15 words each. Empty if none.
+- questions: only questions left unanswered, under 15 words each. Empty if none.
+Use only facts in the transcript. Do not invent names, dates or tasks.`
+
+/** Short structured notes from Groq (text only), or null on any failure so the offline notes stay. */
+export async function groqNotes(transcript: string, key: string): Promise<{ summary: string[]; actions: string[]; decisions: string[]; questions: string[] } | null> {
+  const words = transcript.split(/\s+/)
+  if (words.length < 40) return null
+  try {
+    const r = await fetch(`${API}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: CLEAN_MODELS[cleanModel] ?? CLEAN_MODELS[0],
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        max_tokens: 700,
+        messages: [{ role: 'system', content: NOTES_PROMPT }, { role: 'user', content: words.slice(0, 7000).join(' ') }]
+      }),
+      signal: AbortSignal.timeout(25_000)
+    })
+    if (!r.ok) return null
+    const j = JSON.parse(String(((await r.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? '{}')) as Record<string, unknown>
+    const list = (v: unknown, n: number): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()).slice(0, n) : [])
+    const out = { summary: list(j.summary, 5), actions: list(j.actions, 5), decisions: list(j.decisions, 4), questions: list(j.questions, 4) }
+    return out.summary.length ? out : null
+  } catch {
+    return null
+  }
+}
+
 /** Opens the TLS connection while whisper is still transcribing, so the cleanup request reuses it (saves the handshake). */
 export function warmGroq(): void {
   fetch('https://api.groq.com', { method: 'HEAD', signal: AbortSignal.timeout(3000) }).catch(() => {})

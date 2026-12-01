@@ -674,6 +674,9 @@ export function SettingsPage({ s, update }: P) {
         <Row label="Launch at login" hint="Starts quietly in the system tray.">
           <Toggle on={st.launchAtLogin} onChange={(v) => update({ launchAtLogin: v })} label="Launch at login" />
         </Row>
+        <Row label="Copy to clipboard" hint="Every dictation stays on your clipboard so you can paste it again. Off puts back whatever you had copied before.">
+          <Toggle on={st.keepClipboard} onChange={(v) => update({ keepClipboard: v })} label="Copy to clipboard" />
+        </Row>
         <Row label="Check for updates" hint="Asks GitHub for a newer version at startup. Nothing is downloaded or installed without you.">
           <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Check for updates" />
           <button

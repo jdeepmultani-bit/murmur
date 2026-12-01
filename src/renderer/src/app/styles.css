@@ -375,3 +375,9 @@ button:focus-visible, .navItem:focus-visible { outline-offset: 1px; }
 .howToWrap summary { cursor: pointer; color: var(--accent2); margin: 4px 0; }
 .backupCards .styleCard { min-height: 0; }
 .aiTest { display: grid; gap: 6px; justify-items: start; margin-top: 6px; }
+.ntTx > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+.ntTx > summary::-webkit-details-marker { display: none; }
+.ntTx > summary h4 { margin: 0; }
+.ntTx > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+.ntTx[open] > summary::before { transform: rotate(90deg); }
+.ntTx[open] > summary { margin-bottom: 10px; }

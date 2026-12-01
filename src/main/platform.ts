@@ -1,5 +1,5 @@
 // OS glue: foreground app name, text insertion, global key hook.
-import { clipboard } from 'electron'
+import { clipboard, ClipboardItem } from 'electron'
 import path from 'path'
 import koffi from 'koffi'
 import { uIOhook, UiohookKey } from 'uiohook-napi'
@@ -105,12 +105,21 @@ export function listWindows(): { title: string; exe: string }[] {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let inserting = Promise.resolve()
 
-/** Paste text at the cursor of whatever app has focus. The text stays on the clipboard on purpose, so every dictation can be pasted again. */
-export function insertText(text: string): Promise<void> {
+/** Paste text at the cursor of whatever app has focus. keep: the text stays on the clipboard; otherwise the user's previous clipboard is put back. */
+export function insertText(text: string, keep = true): Promise<void> {
   inserting = inserting.then(async () => {
+    // shortcut: restores what clipboard.read() exposes (text/html/rtf/images); copied files may not survive
+    // items from read() can't be written back directly: snapshot each type's payload into a fresh ClipboardItem
+    const saved = keep ? [] : await clipboard
+      .read()
+      .then((items) => Promise.all(items.map(async (i) => new ClipboardItem(Object.fromEntries(await Promise.all(i.types.map(async (t) => [t, await i.getType(t)])))))))
+      .catch(() => [] as ClipboardItem[])
     await clipboard.writeText(text)
     uIOhook.keyTap(UiohookKey.V, [process.platform === 'darwin' ? UiohookKey.Meta : UiohookKey.Ctrl])
-    await sleep(150) // Electron/Chromium apps read the clipboard asynchronously; the next dictation must not overwrite it first
+    await sleep(keep ? 150 : 350) // Electron/Chromium apps read the clipboard asynchronously
+    if (keep || (await clipboard.readText()) !== text) return // kept on purpose, or something else wrote the clipboard meanwhile: leave it
+    if (saved.length) await clipboard.write(saved).catch(() => clipboard.clear())
+    else clipboard.clear()
   })
   return inserting
 }
@@ -185,6 +194,11 @@ export const stopKeyHook = (): void => uIOhook.stop()
 const VK: Record<string, number[]> = { Ctrl: [0x11], Alt: [0x12], Shift: [0x10], Meta: [0x5b, 0x5c], Space: [0x20], CapsLock: [0x14], Escape: [0x1b], Enter: [0x0d], Tab: [0x09] }
 const vkOf = (k: string): number[] | null =>
   VK[k] ?? (/^[A-Z0-9]$/.test(k) ? [k.charCodeAt(0)] : /^F(\d{1,2})$/.test(k) ? [0x6f + Number(k.slice(1))] : null)
+/** Whether the left mouse button is physically down (the drag follows the real button, not the page's pointer events). */
+export function leftButtonDown(): boolean {
+  if (process.platform !== 'win32' || !win32()) return true
+  return native!.down(0x01) || native!.down(0x02) // either physical button: covers swapped mouse buttons
+}
 /** Whether every key of a combo is physically down right now (catches key-ups the hook never saw). Unknown keys count as down. */
 export function keysDown(keys: string[]): boolean {
   if (process.platform !== 'win32' || !win32()) return true
