@@ -42,9 +42,7 @@ If you searched for a **free Wispr Flow alternative**, an **offline dictation ap
 
 What you say on the left. What Murmur types on the right. These are real outputs from Murmur's cleanup rules, not mock-ups.
 
-<p align="center"><img src="docs/screenshots/before-after.png" alt="Before and after: what you say versus what Murmur types" width="900" /></p>
-
-<p align="center"><img src="docs/screenshots/examples.png" alt="Three everyday examples: an email, a chat message and a formal note, with removed fillers and fixes highlighted" width="900" /></p>
+<p align="center"><img src="docs/screenshots/examples.png" alt="Four messy things said out loud and what Murmur types, with removed and fixed text highlighted" width="900" /></p>
 
 | You say | Murmur types |
 |---|---|

@@ -111,6 +111,7 @@ const SIGN = new RegExp(String.raw`[,.;]?\s*\b(${SURE}|many thanks|thanks again|
 /** Hey Dave, ... sincerely J. Deep -> "Hey Dave,\n\n...\n\nSincerely,\nJaideep". Unchanged if it has neither a greeting nor a sign-off. */
 export function emailLayout(t: string, name = ''): string {
   if (t.includes('\n')) return t // already laid out by spoken commands
+  t = t.replace(/^(Hi|Hey|Hello|Hiya|Dear),(?= \p{Lu}[\p{L}'’-]*[,.!])/u, '$1') // Whisper writes "Hi, Sarah."
   const g = GREET.exec(t)
   let body = g ? t.slice(g[0].length) : t
   const s = SIGN.exec(body)

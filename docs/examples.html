@@ -1,29 +1,31 @@
 <!doctype html><meta charset="utf-8"><style>
 html{background:#0d0b1a}*{box-sizing:border-box;margin:0}
-body{width:1400px;background:radial-gradient(1200px 600px at 20% 0%,#2a1d5e,#0d0b1a 60%);font-family:Segoe UI,Inter,Arial,sans-serif;color:#eee;padding:44px 56px}
+body{width:1400px;background:radial-gradient(1200px 600px at 20% 0%,#2a1d5e,#0d0b1a 60%);font-family:Segoe UI,Inter,Arial,sans-serif;color:#eee;padding:40px 56px}
 h1{font-size:34px;font-weight:700;letter-spacing:-.5px}h1 span{color:#9d86ff}
 .sub{color:#9a98b5;font-size:16px;margin:6px 0 8px}
-.leg{font-size:14px;color:#9a98b5;margin-bottom:22px}
-.row{display:grid;grid-template-columns:1fr 60px 1fr;align-items:stretch;margin-bottom:16px}
-.card{border-radius:16px;padding:18px 22px;font-size:19px;line-height:1.5;display:block}
+.leg{font-size:14px;color:#9a98b5;margin-bottom:20px}
+.row{display:grid;grid-template-columns:1fr 56px 1fr;align-items:stretch;margin-bottom:14px}
+.card{border-radius:16px;padding:16px 22px;font-size:19px;line-height:1.5}
 .b{background:#1a1830;border:1px solid #2e2b50;color:#b9b7d4}
 .a{background:linear-gradient(135deg,#3a2a8a,#5b3fd6);border:1px solid #8a72ff;color:#fff;font-weight:600;box-shadow:0 8px 30px #5b3fd655}
 .tag{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;opacity:.7;margin-bottom:6px;font-weight:600;display:flex;gap:8px;align-items:center}
 .chip{background:#ffffff22;border-radius:99px;padding:2px 9px;letter-spacing:.5px;text-transform:none;font-size:12px}
-.ar{display:flex;align-items:center;justify-content:center;font-size:30px;color:#9d86ff}
-.f{color:#ff8fa3;text-decoration:line-through;text-decoration-color:#ff8fa3aa}
+.ar{display:flex;align-items:center;justify-content:center;font-size:28px;color:#9d86ff}
+.f{color:#ff8fa3;text-decoration:line-through;text-decoration-color:#ff8fa3aa;background:#ff5a7a1c;border-radius:4px;padding:0 2px}
 mark{background:#39d98a30;color:#8dffc4;border-bottom:2px solid #39d98a;border-radius:4px;padding:0 3px}
-.foot{margin-top:18px;color:#7d7b9c;font-size:14px}
-.nl{display:block;height:8px}
+.foot{margin-top:16px;color:#7d7b9c;font-size:14px}
+.nl{display:block;height:7px}
 </style>
-<h1><span>Murmur</span> in three everyday situations</h1>
-<div class="sub">Real outputs from Murmur's offline cleanup. Nothing leaves your PC.</div>
-<div class="leg"><span class="f">red</span> = removed &nbsp;&nbsp; <mark>green</mark> = fixed or laid out for you</div>
+<h1><span>Murmur</span> cleans up how people really talk</h1>
+<div class="sub">Four messy things said out loud, and what Murmur types. Real outputs from the offline cleanup; Whisper supplies the punctuation.</div>
+<div class="leg"><span class="f">red</span> = removed or replaced &nbsp;&nbsp; <mark>green</mark> = fixed, corrected or laid out for you</div>
 
-<div class="row"><div class="card b"><div class="tag">You said <span class="chip">Email</span></div>Hi Sarah, <span class="f">um,</span> thanks for sending the report over. I had a look and, <span class="f">uh,</span> the numbers look good. I'll send my notes by Thursday. Thanks, Alex.</div><div class="ar">→</div><div class="card a"><div class="tag">Murmur types</div><mark>Hi Sarah,</mark><span class="nl"></span>Thanks for sending the report over. I had a look and the numbers look good. I'll send my notes by Thursday.<span class="nl"></span><mark>Thanks,<br>Alex</mark></div></div>
+<div class="row"><div class="card b"><div class="tag">You said <span class="chip">Correcting yourself</span></div>i went to the shop on <span class="f">friday no wait actually</span> tuesday and <span class="f">um</span> i bought like milk eggs and bread</div><div class="ar">→</div><div class="card a"><div class="tag">Murmur types</div><mark>I</mark> went to the shop on <mark>Tuesday,</mark> and I bought, like, milk, eggs and bread<mark>.</mark></div></div>
 
-<div class="row"><div class="card b"><div class="tag">You said <span class="chip">Chat</span></div>Hey, are you free tonight? <span class="f">Um,</span> I was thinking we could grab food or something, you know.</div><div class="ar">→</div><div class="card a"><div class="tag">Murmur types</div>Hey, are you free tonight? I was thinking we could grab food or something, you know.</div></div>
+<div class="row"><div class="card b"><div class="tag">You said <span class="chip">Rambling</span></div><span class="f">um</span> you know i was thinking we could <span class="f">uh</span> maybe start with the offline angle</div><div class="ar">→</div><div class="card a"><div class="tag">Murmur types</div><mark>You know,</mark> I was thinking we could maybe start with the offline angle<mark>.</mark></div></div>
 
-<div class="row"><div class="card b"><div class="tag">You said <span class="chip">Formal</span></div>I would like to confirm that, <span class="f">um,</span> the meeting has moved to Monday at 3 p.m. Please let me know if that works for you.</div><div class="ar">→</div><div class="card a"><div class="tag">Murmur types</div>I would like to confirm that the meeting has moved to Monday at 3 p.m. Please let me know if that works for you.</div></div>
+<div class="row"><div class="card b"><div class="tag">You said <span class="chip">Spoken punctuation</span></div>can you send the invoice by friday <span class="f">full stop</span> and cc finance</div><div class="ar">→</div><div class="card a"><div class="tag">Murmur types</div><mark>Can</mark> you send the invoice by <mark>Friday.</mark> <mark>And CC</mark> finance<mark>?</mark></div></div>
+
+<div class="row"><div class="card b"><div class="tag">You said <span class="chip">Email</span></div>hi sarah <span class="f">um</span> thanks for sending the report over i had a look and <span class="f">uh</span> the numbers look good i'll send my notes by thursday thanks alex</div><div class="ar">→</div><div class="card a"><div class="tag">Murmur types</div><mark>Hi Sarah,</mark><span class="nl"></span><mark>Thanks</mark> for sending the report over. <mark>I</mark> had a look and the numbers look good. I'll send my notes by <mark>Thursday.</mark><span class="nl"></span><mark>Thanks,<br>Alex</mark></div></div>
 
 <div class="foot">Free, offline Wispr Flow alternative for Windows · github.com/jdeepmultani-bit/murmur</div>

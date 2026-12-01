@@ -100,6 +100,7 @@ export function corrections(t: string, c?: { n: number }): string {
     const after = t.slice(m.index + m[0].length)
     const stop = /[.!?\n]/.exec(after)
     const repl = (stop ? after.slice(0, stop.index) : after).trim().split(/\s+/).filter(Boolean)
+    while (repl.length > 1 && /^(?:actually|rather)[,]?$/i.test(repl[0])) repl.shift() // "no wait, actually Tuesday"
     const rest = stop ? after.slice(stop.index) : ''
     const cut = lastSentenceEnd(before) + 1
     const head = before.slice(0, cut)

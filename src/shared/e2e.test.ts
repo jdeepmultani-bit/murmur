@@ -48,3 +48,12 @@ describe('greeting comma', () => {
     expect(cleanup('we should, uh, meet', o)).toBe('We should meet')
   })
 })
+
+describe('spoken examples', () => {
+  it('correction with "actually"', () => {
+    expect(cleanup('I went to the shop on Friday, no wait, actually Tuesday, and I bought milk.', o)).toBe('I went to the shop on Tuesday, and I bought milk.')
+  })
+  it('greeting with a comma before the name', () => {
+    expect(cleanup('Hi, Sarah. Thanks for the report. Thanks, Alex.', { ...o, email: true, name: 'Alex' })).toBe('Hi Sarah,\n\nThanks for the report.\n\nThanks,\nAlex')
+  })
+})
