@@ -72,9 +72,12 @@ function emailSpacing(t: string): string {
   return l.map((x, i) => (i === 0 ? x : (/^- /.test(x) && /^- |:$/.test(l[i - 1])) || (i === l.length - 1 && /,$/.test(l[i - 1])) ? `\n${x}` : `\n\n${x}`)).join('')
 }
 
+let cleanPausedUntil = 0
+
 /** Groq's cleanup of the raw transcript, or null if Groq is slow, fails, or its text fails the guard (caller then uses the rules). */
 export async function groqClean(raw: string, ctx: { category: string; style: string; name: string }, key: string, guard: (out: string) => boolean, log: (why: string) => void = () => {}): Promise<string | null> {
   const t0 = Date.now()
+  if (t0 < cleanPausedUntil) return null // Groq just refused us: don't pay another round trip per dictation
   try {
     const CLEAN_MODEL = CLEAN_MODELS[cleanModel] ?? CLEAN_MODELS[0]
     const r = await fetch(`${API}/chat/completions`, {
@@ -93,6 +96,7 @@ export async function groqClean(raw: string, ctx: { category: string; style: str
       signal: AbortSignal.timeout(1500) // never hold up typing: slower than this, the rules are used
     })
     if (r.status === 404 && cleanModel < CLEAN_MODELS.length - 1) return (cleanModel++, groqClean(raw, ctx, key, guard, log)) // model retired: try the next
+    if (r.status === 429 || r.status === 401 || r.status === 403) cleanPausedUntil = Date.now() + (r.status === 429 ? 60_000 : 300_000)
     if (!r.ok) return (log(`http ${r.status} ${Date.now() - t0}ms`), null)
     const out = String(((await r.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? '').trim().replace(/^["“]|["”]$/g, '')
     if (!out || !guard(out)) return (log(`rejected ${Date.now() - t0}ms: ${out.slice(0, 160)}`), null)
