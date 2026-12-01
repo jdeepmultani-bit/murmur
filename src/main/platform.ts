@@ -1,5 +1,5 @@
 // OS glue: foreground app name, text insertion, global key hook.
-import { clipboard, ClipboardItem } from 'electron'
+import { clipboard } from 'electron'
 import path from 'path'
 import koffi from 'koffi'
 import { uIOhook, UiohookKey } from 'uiohook-napi'
@@ -105,21 +105,12 @@ export function listWindows(): { title: string; exe: string }[] {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let inserting = Promise.resolve()
 
-/** Paste text at the cursor of whatever app has focus, then put the user's clipboard back. */
+/** Paste text at the cursor of whatever app has focus. The text stays on the clipboard on purpose, so every dictation can be pasted again. */
 export function insertText(text: string): Promise<void> {
   inserting = inserting.then(async () => {
-    // shortcut: restores what clipboard.read() exposes (text/html/rtf/images); copied files may not survive
-    // items from read() can't be written back directly: snapshot each type's payload into a fresh ClipboardItem
-    const saved = await clipboard
-      .read()
-      .then((items) => Promise.all(items.map(async (i) => new ClipboardItem(Object.fromEntries(await Promise.all(i.types.map(async (t) => [t, await i.getType(t)])))))))
-      .catch(() => [] as ClipboardItem[])
     await clipboard.writeText(text)
     uIOhook.keyTap(UiohookKey.V, [process.platform === 'darwin' ? UiohookKey.Meta : UiohookKey.Ctrl])
-    await sleep(350) // Electron/Chromium apps read the clipboard asynchronously
-    if ((await clipboard.readText()) !== text) return // something else wrote the clipboard meanwhile: leave it
-    if (saved.length) await clipboard.write(saved).catch(() => clipboard.clear())
-    else clipboard.clear()
+    await sleep(150) // Electron/Chromium apps read the clipboard asynchronously; the next dictation must not overwrite it first
   })
   return inserting
 }
