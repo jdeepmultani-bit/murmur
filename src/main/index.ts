@@ -6,7 +6,7 @@ import { ComboMachine, HotkeyMachine, PushToTalk, type ComboAction } from '../sh
 import { categoryOf, isChat } from '../shared/appCategory'
 import { detectGpu, download, MODELS, modelPath, remove as removeModel, userDownloaded, type ModelId } from './models'
 import { switchEngine, type Target } from '../shared/engineSwitch'
-import { GroqError, groqClean, groqTranscribe } from './groq'
+import { GroqError, groqClean, groqTranscribe, warmGroq } from './groq'
 import { safeEdit } from '../shared/aiGuard'
 import { type AppState, type Settings } from '../shared/types'
 import { addHistory, clearHistory, db, deleteHistory, load, saveSettings } from './store'
@@ -195,12 +195,14 @@ function cancel(): void {
 async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats }> {
   const s = db.settings
   const vault = s.vaultSync ? activeVaultTerms(db.vault.terms, s.vaultHidden, s.vocabulary, s.replacements.map((r) => r.to)) : []
+  if (s.groqFormat) warmGroq()
   const tail = { text: audio.length > 44 + 4800 ? await stt(audio) : '', language: 'en' }
   const tr = { ...tail, text: joinSegments(`${prefix} ${tail.text}`) }
   const style = resolveStyle(s.styles, exe, title)
   // AI cleanup (optional, Groq): backtracking, false starts, lists, emails like Wispr Flow; its text then gets the normal rules (dictionary, snippets, style)
   const key = groqKey()
-  const ai = s.groqFormat && key && tr.text.trim() ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => logTo('timing.log', `ai ${why}`)) : null
+  // 4 words or fewer: nothing for the AI to restructure, the rules are instant
+  const ai =s.groqFormat && key && tr.text.trim().split(/\s+/).length > 4 ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => logTo('timing.log', `ai ${why}`)) : null
   const { text, stats: fx } = cleanupWithStats(ai ?? tr.text, {
     language: tr.language,
     british: s.british,

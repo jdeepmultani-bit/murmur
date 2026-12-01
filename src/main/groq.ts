@@ -74,6 +74,11 @@ function emailSpacing(t: string): string {
 
 let cleanPausedUntil = 0
 
+/** Opens the TLS connection while whisper is still transcribing, so the cleanup request reuses it (saves the handshake). */
+export function warmGroq(): void {
+  fetch('https://api.groq.com', { method: 'HEAD', signal: AbortSignal.timeout(3000) }).catch(() => {})
+}
+
 /** Groq's cleanup of the raw transcript, or null if Groq is slow, fails, or its text fails the guard (caller then uses the rules). */
 export async function groqClean(raw: string, ctx: { category: string; style: string; name: string }, key: string, guard: (out: string) => boolean, log: (why: string) => void = () => {}): Promise<string | null> {
   const t0 = Date.now()
