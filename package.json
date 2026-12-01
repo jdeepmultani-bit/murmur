@@ -1,7 +1,7 @@
 {
   "name": "murmur",
   "productName": "Murmur",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Free, offline Wispr Flow alternative for Windows: fast private voice dictation and speech-to-text with Whisper (whisper.cpp)",
   "main": "out/main/index.js",
   "author": "Jaideep",
