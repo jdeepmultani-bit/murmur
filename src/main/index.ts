@@ -697,8 +697,9 @@ else {
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
     initUpdates(pushState)
-    // on launch, update straight away (it restarts within seconds of opening Murmur); later checks only show the button
-    setTimeout(() => void autoUpdateCheck().then(() => { if (db.settings.checkUpdates && phase === 'idle' && currentUpdate()?.state === 'available') installNow() }), 5_000)
+    // look for an update just after launch and show the button; if there is no internet yet, try again every minute until GitHub answers
+    const launchCheck = async (): Promise<void> => { if (db.settings.checkUpdates && !(await checkNow())) setTimeout(() => void launchCheck(), 60_000) }
+    setTimeout(() => void launchCheck(), 5_000)
     setInterval(() => void autoUpdateCheck(), 24 * 3600_000)
     // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk
     if (userDownloaded('turbo') && fs.existsSync(bundled(MODELS.turbo.file)) && fs.statSync(bundled(MODELS.turbo.file)).size === MODELS.turbo.bytes) {
