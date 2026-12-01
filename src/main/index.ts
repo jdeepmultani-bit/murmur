@@ -697,7 +697,8 @@ else {
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
     initUpdates(pushState)
-    setTimeout(() => void autoUpdateCheck(), 15_000)
+    // on launch, update straight away (it restarts within seconds of opening Murmur); later checks only show the button
+    setTimeout(() => void autoUpdateCheck().then(() => { if (db.settings.checkUpdates && phase === 'idle' && currentUpdate()?.state === 'available') installNow() }), 5_000)
     setInterval(() => void autoUpdateCheck(), 24 * 3600_000)
     // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk
     if (userDownloaded('turbo') && fs.existsSync(bundled(MODELS.turbo.file)) && fs.statSync(bundled(MODELS.turbo.file)).size === MODELS.turbo.bytes) {
