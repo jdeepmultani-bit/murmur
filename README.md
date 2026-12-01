@@ -42,6 +42,8 @@ If you searched for a **free Wispr Flow alternative**, an **offline dictation ap
 
 What you say on the left. What Murmur types on the right. These are real outputs from Murmur's cleanup rules, not mock-ups.
 
+<p align="center"><img src="docs/screenshots/before-after.png" alt="Before and after: what you say versus what Murmur types" width="900" /></p>
+
 | You say | Murmur types |
 |---|---|
 | *um you know i was thinking we could uh maybe start with the offline angle* | You know I was thinking we could maybe start with the offline angle |
