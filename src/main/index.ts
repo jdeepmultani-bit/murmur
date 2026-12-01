@@ -343,7 +343,7 @@ function registerIpc(): void {
   ipcMain.handle('win:minimise', () => dash?.minimize())
   ipcMain.handle('win:close', () => dash?.hide())
   ipcMain.handle('open:url', (_e, url: string) => {
-    if (['ms-settings:privacy-microphone', 'https://console.groq.com/keys', 'https://console.groq.com/settings/limits', currentUpdate()?.url].includes(url)) void shell.openExternal(url)
+    if (['ms-settings:privacy-microphone', 'https://console.groq.com/keys', 'https://console.groq.com/settings/limits', currentUpdate()?.url].includes(url) && typeof url === 'string') void shell.openExternal(url)
   })
   ipcMain.handle('update:check', async () => {
     return { ok: await checkNow() }

@@ -3,6 +3,11 @@ import { cleanup, type CleanupOptions } from './cleanup'
 
 const o: CleanupOptions = { british: false, rewrite: false, style: 'neutral', vocabulary: [], replacements: [], snippets: [], customRules: [], lists: true }
 describe('the sentences from real use', () => {
+  it('keeps digits when a snippet fires', () => {
+    const sn = { ...o, snippets: [{ trigger: 'my email', text: 'a@b.co' }] }
+    expect(cleanup('I have 3 apples, my email is 12', sn)).toContain('3 apples')
+    expect(cleanup('I have 3 apples, my email is 12', sn)).toContain('a@b.co')
+  })
   it('self-correction', () => {
     expect(cleanup('I saw a dog. Oh no, a cat.', o)).toBe('I saw a cat.')
     expect(cleanup('I saw a dog. Oh, no. A cat.', o)).toBe('I saw a cat.')

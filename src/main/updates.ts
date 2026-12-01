@@ -22,6 +22,7 @@ export function initUpdates(onChange: () => void): void {
   autoUpdater.on('update-not-available', () => { cur = null; changed() })
   autoUpdater.on('download-progress', (p) => { if (cur) { cur = { ...cur, state: 'downloading', pct: Math.round(p.percent) }; changed() } })
   autoUpdater.on('update-downloaded', () => {
+    if (cur?.state !== 'downloading') return // updates were switched off meanwhile
     if (cur) { cur = { ...cur, state: 'installing', pct: 100 }; changed() }
     setTimeout(() => autoUpdater.quitAndInstall(true, true), 800) // silent install, then start Murmur again
   })
