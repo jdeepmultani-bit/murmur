@@ -44,6 +44,8 @@ What you say on the left. What Murmur types on the right. These are real outputs
 
 <p align="center"><img src="docs/screenshots/before-after.png" alt="Before and after: what you say versus what Murmur types" width="900" /></p>
 
+<p align="center"><img src="docs/screenshots/examples.png" alt="Three everyday examples: an email, a chat message and a formal note, with removed fillers and fixes highlighted" width="900" /></p>
+
 | You say | Murmur types |
 |---|---|
 | *um you know i was thinking we could uh maybe start with the offline angle* | You know I was thinking we could maybe start with the offline angle |

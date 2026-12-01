@@ -41,3 +41,10 @@ describe('the sentences from real use', () => {
     expect(cleanup("Meet me at the cafe. Actually no, it's the library.", o)).toBe("Meet me at the library.")
   })
 })
+
+describe('greeting comma', () => {
+  it('survives a filler after the name', () => {
+    expect(cleanup('Hi Sarah, um, thanks for the report.', o)).toBe('Hi Sarah, thanks for the report.')
+    expect(cleanup('we should, uh, meet', o)).toBe('We should meet')
+  })
+})

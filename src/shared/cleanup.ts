@@ -217,7 +217,7 @@ const STUTTER = /(?<![\p{L}'’])([\p{L}'’]+)(?:\s+\1)+(?![\p{L}'’])/giu
 const KEEP_REPEAT = new Set(['that', 'had', 'is', 'very', 'really', 'so', 'no', 'bye', 'ha', 'yes', 'yeah', 'well', 'now', 'go', 'there'])
 export function fillers(t: string, c?: { n: number }, rewrite = true): string {
   const hit = (r: string) => (c && c.n++, r)
-  t = t.replace(FILLER, () => hit(''))
+  t = t.replace(FILLER, (m, off: number, all: string) => hit(/^,.*,$/s.test(m) && /\b(?:hi|hello|hey|dear)\s+[\p{L}'’-]+$/iu.test(all.slice(0, off)) ? ',' : '')) // "Hi Sarah, um, thanks" keeps the greeting comma
   return rewrite ? t.replace(SOFT_FILLER, () => hit(',')).replace(STUTTER, (m, w: string) => (KEEP_REPEAT.has(w.toLowerCase()) ? m : hit(w))) : t
 }
 
