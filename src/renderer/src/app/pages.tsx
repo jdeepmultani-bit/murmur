@@ -677,8 +677,8 @@ export function SettingsPage({ s, update }: P) {
         <Row label="Copy to clipboard" hint="Every dictation stays on your clipboard so you can paste it again. Off puts back whatever you had copied before.">
           <Toggle on={st.keepClipboard} onChange={(v) => update({ keepClipboard: v })} label="Copy to clipboard" />
         </Row>
-        <Row label="Check for updates" hint="Asks GitHub for a newer version at startup. Nothing is downloaded or installed without you.">
-          <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Check for updates" />
+        <Row label="Check for updates automatically" hint="Looks for a newer version every time Murmur starts and shows an Update button at the top right. Nothing is downloaded or installed until you click it.">
+          <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Check for updates automatically" />
           <button
             className="btn ghost small"
             onClick={async () => {

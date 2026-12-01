@@ -263,6 +263,13 @@ const pushState = () => dash?.webContents.send('state', state())
 async function autoUpdateCheck(): Promise<void> {
   if (db.settings.checkUpdates) await checkNow()
 }
+// opening the window also looks for an update (at most every 10 minutes), so the button is there whenever you look
+let lastUpdateCheck = 0
+function checkOnOpen(): void {
+  if (!db.settings.checkUpdates || Date.now() - lastUpdateCheck < 10 * 60_000) return
+  lastUpdateCheck = Date.now()
+  void checkNow()
+}
 
 function applySettings(s: Settings): void {
   machine.doubleTapMs = s.doubleTapMs
@@ -398,6 +405,7 @@ function loadPage(win: BrowserWindow, page: string, hash = ''): void {
 const webPrefs = { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 function showDash(page = ''): void {
+  checkOnOpen()
   if (!dash) {
     dash = new BrowserWindow({
       width: 1120, height: 740, minWidth: 900, minHeight: 600, show: false, frame: false,
@@ -713,9 +721,9 @@ else {
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
     initUpdates(pushState)
-    // look for an update just after launch and show the button; if there is no internet yet, try again every minute until GitHub answers
-    const launchCheck = async (): Promise<void> => { if (db.settings.checkUpdates && !(await checkNow())) setTimeout(() => void launchCheck(), 60_000) }
-    setTimeout(() => void launchCheck(), 5_000)
+    // look for an update just after launch and show the button; if there is no internet yet, try again every 15 seconds until GitHub answers
+    const launchCheck = async (): Promise<void> => { if (db.settings.checkUpdates) { lastUpdateCheck = Date.now(); if (!(await checkNow())) setTimeout(() => void launchCheck(), 15_000) } }
+    setTimeout(() => void launchCheck(), 2_000)
     setInterval(() => void autoUpdateCheck(), 24 * 3600_000)
     // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk
     if (userDownloaded('turbo') && fs.existsSync(bundled(MODELS.turbo.file)) && fs.statSync(bundled(MODELS.turbo.file)).size === MODELS.turbo.bytes) {
