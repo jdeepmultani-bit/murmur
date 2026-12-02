@@ -25,6 +25,7 @@ export interface Settings {
   keepClipboard: boolean // leave each dictation on the clipboard (on); off puts back what was there before
   checkUpdates: boolean // ask GitHub for a newer release at startup; off = no connection at all
   launchAtLogin: boolean
+  loginDefaulted: boolean // set once after the start-with-Windows default was applied, so a later off stays off
   onboarded: boolean
   paused: boolean
   vaultSync: boolean // learn spelling from an Obsidian vault
@@ -97,7 +98,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sounds: true,
   keepClipboard: true,
   checkUpdates: true,
-  launchAtLogin: false,
+  launchAtLogin: true,
+  loginDefaulted: false,
   onboarded: false,
   paused: false,
   vaultSync: false,

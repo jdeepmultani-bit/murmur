@@ -721,6 +721,8 @@ else {
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
     initUpdates(pushState)
+    // start with Windows is on by default; installs from before that default get it switched on once
+    if (!db.settings.loginDefaulted) saveSettings({ launchAtLogin: true, loginDefaulted: true })
     // look for an update just after launch and show the button; if there is no internet yet, try again every 15 seconds until GitHub answers
     const launchCheck = async (): Promise<void> => { if (db.settings.checkUpdates) { lastUpdateCheck = Date.now(); if (!(await checkNow())) setTimeout(() => void launchCheck(), 15_000) } }
     setTimeout(() => void launchCheck(), 2_000)
