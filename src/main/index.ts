@@ -59,7 +59,8 @@ else {
     }, onCombo)
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
-    initUpdates({ enabled: () => db.settings.checkUpdates, tried: () => db.settings.triedUpdate, setTried: (v) => saveSettings({ triedUpdate: v }), busy: () => ({ dictating: S.phase !== 'idle', meeting: db.meetings.some((m) => !m.endedAt), dashFocused: !!S.dash?.isFocused() }) })
+    // busy also covers an engine switch/model download (a failed one keeps its error object: not busy), the setup mic test, and a recording waiting for Retry
+    initUpdates({ enabled: () => db.settings.checkUpdates, tried: () => db.settings.triedUpdate, setTried: (v) => saveSettings({ triedUpdate: v }), busy: () => ({ dictating: S.phase !== 'idle' || !!(S.setup.switching && !S.setup.switching.error) || !!(S.setup.download && !S.setup.download.error) || !!S.testSession || !!S.failed, meeting: db.meetings.some((m) => !m.endedAt), dashFocused: !!S.dash?.isFocused() }) })
     // start with Windows is on by default; installs from before that default get it switched on once
     if (!db.settings.loginDefaulted) saveSettings({ launchAtLogin: true, loginDefaulted: true })
     // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk

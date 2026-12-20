@@ -117,9 +117,14 @@ export function closeMic(): void {
   void mic.ctx.close()
   mic = null
 }
+/** Notes starting: releases the warm mic only when no dictation is recording with it or opening it (that one closes itself at stop, see keepWarm). */
+export function closeIdleMic(): void {
+  if (!mic?.onBlock && !opening) closeMic()
+}
 /** First tap of a double-tap (or a hold combo going down): open the mic so the dictation that likely follows starts with audio already flowing. */
 export function primeMic(deviceId: string): void {
-  void openMic(deviceId).then((m) => !m.onBlock && park(m, PRIME_MS, true)).catch(() => {}) // errors are reported by the real start
+  // notes started while it opened: release it at once unless a dictation took it (that clears the timer first)
+  void openMic(deviceId).then((m) => !m.onBlock && park(m, recorderHooks.keepWarm() ? PRIME_MS : 0, true)).catch(() => {}) // errors are reported by the real start
 }
 
 /** Stop waits for at least 3 blocks (~190 ms, also flushes the processor's pending block) and ends at 2 quiet blocks or 6 blocks at most. */
@@ -227,7 +232,7 @@ export class Recorder {
     }
     tick()
     this.peak = 0
-    this.startedAt = performance.now() - preMs
+    this.startedAt = performance.now() // not backdated by the pre-roll: main's too-short guard measures the press itself
   }
 
   /** Empty recording (durationMs 0) if the mic never finished opening. */

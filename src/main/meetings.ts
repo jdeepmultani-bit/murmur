@@ -102,7 +102,10 @@ function applyAi(m: Meeting, ai: AiNotes): void {
   if (ai.title) m.title = ai.title
   m.topics = ai.topics
   m.speakers = ai.speakers
-  m.summary = { ...m.summary, summary: ai.summary.length ? ai.summary : m.summary.summary, actions: ai.actions, decisions: ai.decisions, questions: ai.questions }
+  const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const ticked = new Set(m.summary.actions.filter((a) => a.done).map((a) => norm(a.text))) // ticks made meanwhile survive the swap
+  const actions = ai.actions.map((a) => (ticked.has(norm(a.text)) ? { ...a, done: true } : a))
+  m.summary = { ...m.summary, summary: ai.summary.length ? ai.summary : m.summary.summary, actions, decisions: ai.decisions, questions: ai.questions }
   saveMeeting(m)
   deps.push()
 }
@@ -167,7 +170,7 @@ export function onChunk(id: string, who: string, audio: Uint8Array, offsetMs: nu
       if (!(live && live.id === id)) backlog = 0
     }
     if (final) finish(id)
-  })
+  }).catch((e) => console.warn(`notes: chunk failed: ${(e as Error).message}`)) // a rejected queue would skip every later chunk and stopNotes' finish
 }
 
 export function notesError(id: string): void {
@@ -244,9 +247,19 @@ export function saveToVault(id: string): { ok: boolean; path?: string; error?: s
   try {
     const dir = path.join(root, 'Meetings')
     fs.mkdirSync(dir, { recursive: true })
-    const file = path.join(dir, noteFileName(m))
-    fs.writeFileSync(file, notesMarkdown(m), 'utf8')
-    return { ok: true, path: file }
+    const md = notesMarkdown(m)
+    const base = path.join(dir, noteFileName(m)).slice(0, -3)
+    // never overwrite another note of the same name: "<name> (2).md", "(3)"...; an identical earlier export is reused
+    for (let n = 1; ; n++) {
+      const file = n === 1 ? `${base}.md` : `${base} (${n}).md`
+      try {
+        fs.writeFileSync(file, md, { encoding: 'utf8', flag: 'wx' })
+        return { ok: true, path: file }
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+        if (fs.readFileSync(file, 'utf8') === md) return { ok: true, path: file }
+      }
+    }
   } catch (e) {
     return { ok: false, error: (e as Error).message }
   }

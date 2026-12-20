@@ -16,6 +16,8 @@ i.on{background:rgba(255,255,255,.30);border-color:rgba(255,255,255,.6);transfor
 </style></head><body><i id="left"></i><i id="right"></i><i id="top"></i><i id="bottom"></i>
 <script>window.hi=(e)=>document.querySelectorAll('i').forEach((x)=>x.classList.toggle('on',x.id===e))</script></body></html>`)
 
+const hiEdge = (t: BrowserWindow, edge: string): void => void t.webContents.executeJavaScript(`window.hi && window.hi('${edge}')`).catch(() => {})
+
 function showTargets(d: Disp): BrowserWindow {
   const t = new BrowserWindow({
     ...d.workArea, show: false, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true,
@@ -24,6 +26,7 @@ function showTargets(d: Disp): BrowserWindow {
   t.setIgnoreMouseEvents(true) // fully click-through: never takes mouse input
   t.setAlwaysOnTop(true, 'screen-saver', 0) // just below the line
   void t.loadURL(TARGETS_HTML)
+  t.webContents.once('did-finish-load', () => S.drag && !t.isDestroyed() && hiEdge(t, S.drag.edge)) // once on load; later only on a change
   t.once('ready-to-show', () => (t.isDestroyed() ? undefined : (t.showInactive(), raiseOverlay())))
   return t
 }
@@ -74,9 +77,9 @@ export function beginDrag(): void {
           drag.display = d.id
         }
         const edge = nearestEdge(d.workArea, p)
-        if (edge !== drag.edge || drag.targets?.webContents.isLoading() === false) {
+        if (edge !== drag.edge) {
           drag.edge = edge
-          void drag.targets?.webContents.executeJavaScript(`window.hi && window.hi('${edge}')`).catch(() => {})
+          if (drag.targets && !drag.targets.webContents.isLoading()) hiEdge(drag.targets, edge) // still loading: did-finish-load sends the latest edge
         }
       } catch (e) {
         overlayLog(`drag error: ${(e as Error).message}`)
