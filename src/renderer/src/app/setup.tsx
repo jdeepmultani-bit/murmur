@@ -3,7 +3,27 @@ import { useState } from 'react'
 import { comboLabel } from '../../../shared/hotkeyMachine'
 import type { AppState, Settings } from '../../../shared/types'
 import { api } from '../api'
+import { Icon } from '../icons'
 import { Row, Toggle } from './ui'
+
+// Glyphs icons.tsx doesn't have yet (paths from the approved mock).
+const GLYPH = {
+  sparkle: 'M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10Z',
+  mail: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 7l9 6 9-6',
+  chip: 'M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4m-12-5h4v4h-4z',
+  cloud: 'M7 19a4 4 0 0 1-1-8 6 6 0 0 1 11-3 5 5 0 0 1 0 11Z',
+  keyboard: 'M4.5 6h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6 10h1m4 0h1m4 0h1M6 14h1m4 0h6',
+  window: 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 8h16',
+  sliders: 'M3 7h10M17 7h4M3 17h4M11 17h10M15 5a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM9 15a2 2 0 1 0 0 4 2 2 0 1 0 0-4z',
+  off: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8'
+}
+export function Glyph({ name, size = 18 }: { name: keyof typeof GLYPH; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={GLYPH[name]} />
+    </svg>
+  )
+}
 
 type Update = (patch: Partial<Settings>) => void
 
@@ -22,8 +42,8 @@ export function KeyCapture({ value, onChange, label }: { value: string[]; onChan
         {busy ? 'Press your keys…' : value.length ? comboLabel(value) : 'Off'}
       </button>
       {value.length > 0 && !busy && (
-        <button className="btn small" aria-label={`Turn off ${label}`} onClick={() => onChange([])}>
-          Off
+        <button className="iconBtn" aria-label={`Turn off ${label}`} title="Turn off" onClick={() => onChange([])}>
+          <Icon name="x" size={15} />
         </button>
       )}
     </div>
@@ -110,9 +130,9 @@ function GroqKey({ s, update }: { s: AppState; update: Update }) {
 }
 
 const OPTS = [
-  { id: 'turbo', title: 'Graphics card', sub: 'Large model on your GPU. Most accurate, near instant, fully offline.' },
-  { id: 'small', title: 'Processor', sub: 'Small model on any PC. Offline, about a second per sentence, less accurate.' },
-  { id: 'groq', title: 'Groq cloud', sub: 'Fast on any PC. Needs your own free Groq key; audio is sent to Groq.' }
+  { id: 'turbo', title: 'Graphics card', sub: 'Most accurate. Offline, near instant.', g: 'chip' },
+  { id: 'small', title: 'Processor', sub: 'Any PC. Offline, a bit slower.', g: 'sliders' },
+  { id: 'groq', title: 'Groq cloud', sub: 'Fast anywhere. Audio goes to Groq.', g: 'cloud' }
 ] as const
 
 /** Shows a failed switch; the previous engine is still running. */
@@ -127,18 +147,19 @@ export function GroqSetup({ s, update }: { s: AppState; update: Update }) {
   const busy = !!s.setup.switching && !s.setup.switching.error
   const on = (b: 'turbo' | 'small' | null) => activeChoice(st) === 'groq' && (b ? st.engineMode === 'groqThenLocal' && st.localModel === b : st.engineMode === 'groq')
   const BACKUPS = [
-    { b: 'turbo', title: 'Graphics card', sub: `${s.setup.models.turbo ? 'Installed' : SIZE.turbo + ' download'}.` },
-    { b: 'small', title: 'Processor', sub: `${s.setup.models.small ? 'Installed' : SIZE.small + ' download'}.` },
-    { b: null, title: 'No backup', sub: 'If Groq is down you get a clear error.' }
+    { b: 'turbo', title: 'Graphics card', sub: `${s.setup.models.turbo ? 'Installed' : SIZE.turbo + ' download'}.`, g: 'chip' },
+    { b: 'small', title: 'Processor', sub: `${s.setup.models.small ? 'Installed' : SIZE.small + ' download'}.`, g: 'sliders' },
+    { b: null, title: 'No backup', sub: 'If Groq is down you get a clear error.', g: 'off' }
   ] as const
   return (
     <>
       {st.groqKey !== 'set' && <GroqHowTo />}
       <GroqKey s={s} update={update} />
       <p className="small muted">Backup engine, used only when Groq is offline or busy. A rejected key never falls back silently.</p>
-      <div className="styleCards engineCards backupCards">
+      <div className="choiceGrid">
         {BACKUPS.map((o) => (
-          <button key={o.title} className={`styleCard ${on(o.b) ? 'on' : ''}`} disabled={busy || st.groqKey !== 'set'} aria-pressed={on(o.b)} onClick={() => switchTo(o.b ? 'groqThenLocal' : 'groq', o.b)}>
+          <button key={o.title} className="choice" disabled={busy || st.groqKey !== 'set'} aria-pressed={on(o.b)} onClick={() => switchTo(o.b ? 'groqThenLocal' : 'groq', o.b)}>
+            <Glyph name={o.g} />
             <b>{o.title}</b>
             <span>{o.sub}</span>
           </button>
@@ -165,7 +186,7 @@ export function EngineChooser({ s, update, picked, onPick }: { s: AppState; upda
   }
   return (
     <>
-      <p className="small muted">
+      <p className="small muted gpuNote">
         {s.setup.gpu ? (
           <>
             Graphics card found: <b>{s.setup.gpu}</b>. {s.setup.strongGpu ? 'Graphics card mode is recommended.' : 'It looks like a built-in one, so Processor or Groq may be faster.'}
@@ -174,9 +195,10 @@ export function EngineChooser({ s, update, picked, onPick }: { s: AppState; upda
           'Checking your graphics card…'
         )}
       </p>
-      <div className="styleCards engineCards">
+      <div className="choiceGrid">
         {OPTS.map((o) => (
-          <button key={o.id} className={`styleCard ${sel === o.id ? 'on' : ''}`} disabled={busy} onClick={() => pick(o.id)} aria-pressed={sel === o.id}>
+          <button key={o.id} className="choice" disabled={busy} onClick={() => pick(o.id)} aria-pressed={sel === o.id}>
+            <Glyph name={o.g} />
             <b>{o.title}</b>
             <span>{o.sub}</span>
             <em className="engineFoot">{o.id !== 'groq' ? <ModelStatus s={s} id={o.id} /> : <span className={`small ${activeChoice(st) === 'groq' ? 'okText' : 'muted'}`}>{activeChoice(st) === 'groq' ? 'Active' : st.groqKey === 'set' ? 'Key saved' : 'Needs a key'}</span>}</em>
@@ -220,7 +242,7 @@ export function EngineSettings({ s, update }: { s: AppState; update: Update }) {
     <>
       <EngineChooser s={s} update={update} />
       {st.groqKey !== 'set' && activeChoice(st) !== 'groq' && st.engineMode !== 'localThenGroq' && (
-        <Row label="Groq key (optional)" hint="Only needed for Groq cloud, the backup, or Groq formatting.">
+        <Row label="Groq key" hint="Optional. For Groq cloud, the backup or AI clean-up.">
           <GroqKey s={s} update={update} />
         </Row>
       )}
@@ -230,7 +252,7 @@ export function EngineSettings({ s, update }: { s: AppState; update: Update }) {
           <GroqHowTo />
         </details>
       )}
-      <Row label="AI cleanup (Groq)" hint="Like Wispr Flow: removes false starts and corrected parts, fixes punctuation, makes lists and lays out emails. Sends text only (never audio), adds about 0.3 s. If Groq is slow or adds a word you didn't say, Murmur's own cleanup is used instead.">
+      <Row label="AI clean-up" hint="Uses Groq to polish dictation: false starts, punctuation, lists, emails. Sends text only, adds about 0.3 s. Falls back to Murmur's own rules if Groq is slow or adds words.">
         <Toggle on={st.groqFormat} onChange={(v) => update({ groqFormat: v })} label="AI cleanup with Groq" />
       </Row>
       {st.groqFormat && st.groqKey !== 'set' && <p className="small err">Add a Groq key above to use this.</p>}
