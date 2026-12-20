@@ -81,13 +81,16 @@ export interface VaultState { terms: string[]; syncedAt: number; files: number; 
 
 export const TRIGGER_KEYS = ['CapsLock', 'CtrlRight', 'AltRight', 'F13', 'F14', 'F15', 'F16', 'F17', 'F18', 'F19', 'F20', 'F21', 'F22', 'F23', 'F24']
 
+/** Half the logical cores (about the physical cores), 2 to 8, even (the Settings list is even numbers): more threads than cores slow whisper down. */
+export const defaultThreads = (cpus: number): number => Math.max(2, Math.min(8, Math.floor(cpus / 2)) & ~1)
+
 export const DEFAULT_SETTINGS: Settings = {
   triggerKey: 'CapsLock',
   doubleTapMs: 400,
   holdMs: 350,
   micDeviceId: '',
   language: 'en',
-  threads: 8,
+  threads: defaultThreads(globalThis.navigator?.hardwareConcurrency ?? 8), // only the main process builds defaults
   british: false,
   rewrite: false,
   styles: { personal: 'casual', work: 'neutral', email: 'neutral', other: 'neutral' },
