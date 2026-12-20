@@ -1,7 +1,10 @@
 // Double-tap trigger state machine. Pure: callers pass timestamps (ms).
 // Double-tap = start on the 2nd press. Held past holdMs = push-to-talk (release stops).
-// Released quickly = hands-free (next double-tap stops). Esc cancels. A first tap while idle is 'prime' (the mic may open early).
+// Released quickly = hands-free (next double-tap stops). Esc cancels. A first tap while idle is 'prime' (the model wakes; the mic may open early, see primesMic).
 export type HotkeyAction = 'start' | 'stop' | 'cancel' | 'handsfree' | 'prime' | null
+
+/** A first tap opens the mic early, except on CapsLock: every normal CapsLock press would open the mic (and drop Bluetooth headsets to call audio). */
+export const primesMic = (triggerKey: string): boolean => triggerKey !== 'CapsLock'
 
 export class HotkeyMachine {
   private lastDown = -Infinity

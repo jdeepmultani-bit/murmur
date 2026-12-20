@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cleanup, fuzzyDictionary, resolveStyle, type CleanupOptions } from './cleanup'
 import { toBritish } from './british'
 import { defaultThreads } from './types'
-import { HotkeyMachine } from './hotkeyMachine'
+import { HotkeyMachine, primesMic } from './hotkeyMachine'
 
 const base: CleanupOptions = { british: true, rewrite: true, style: 'neutral', vocabulary: [], replacements: [], snippets: [], customRules: [] }
 const c = (t: string, o: Partial<CleanupOptions> = {}) => cleanup(t, { ...base, ...o })
@@ -90,6 +90,10 @@ describe('HotkeyMachine', () => {
     m.triggerUp(950)
     m.otherDown(false)
     expect(m.triggerDown(1000)).toBe('prime')
+  })
+  it('CapsLock first taps never open the mic; other trigger keys do', () => {
+    expect(primesMic('CapsLock')).toBe(false)
+    expect(primesMic('F8')).toBe(true)
   })
   it('Esc cancels only while recording', () => {
     const m = new HotkeyMachine()

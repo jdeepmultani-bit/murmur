@@ -157,8 +157,11 @@ export class WhisperEngine implements Transcriber {
     this.stop()
     this.asleep = true
   }
-  wake(): void {
-    if (this.asleep) void this.start()
+  /** Reloads an unloaded model; true if it started a reload. */
+  wake(): boolean {
+    if (!this.asleep) return false
+    void this.start()
+    return true
   }
 
   transcribe(audio: Uint8Array, mime: string, o: TranscribeOptions): Promise<Transcript> {

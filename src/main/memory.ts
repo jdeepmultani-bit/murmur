@@ -6,7 +6,7 @@ import koffi from 'koffi'
 import v8 from 'v8'
 import vm from 'vm'
 import { db } from './store'
-import { engine, S } from './state'
+import { engine, logTo, S } from './state'
 
 let emptyWs: ((pid: number) => void) | null | undefined
 function trimmer(): ((pid: number) => void) | null {
@@ -66,6 +66,7 @@ export function armUnload(): void {
   unloadTimer = setTimeout(() => {
     if (!quiet() || engine.status.state !== 'ready') return armUnload()
     engine.unload()
+    logTo('timing.log', `model unloaded (idle ${min} min)`)
     idleTrim(5_000)
   }, min * 60_000)
   unloadTimer.unref()
@@ -73,6 +74,6 @@ export function armUnload(): void {
 
 /** Hotkey pressed: load the model now if it was unloaded, so it is ready by the time the user stops speaking. */
 export function wakeEngine(): void {
-  engine.wake()
+  if (engine.wake()) logTo('timing.log', 'model reloading (hotkey)')
   armUnload()
 }
