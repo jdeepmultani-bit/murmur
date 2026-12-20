@@ -38,22 +38,22 @@ function collect(): void {
 const quiet = (): boolean => S.phase === 'idle' && !(S.dash && !S.dash.isDestroyed()) && !db.meetings.some((m) => !m.endedAt)
 
 /** Frees what idle Murmur does not touch: main-process garbage, then the working sets of the GPU, renderer, utility and
- * whisper processes. Never the main process: it runs the keyboard hook, and a hook page read back from disk under memory
- * pressure can miss Windows' hook timeout, which silently removes the hook. */
-export function trimNow(): void {
+ * whisper processes. The main process (keyboard hook) only on a deep trim, after long idle: a hook page read back under
+ * memory pressure can miss Windows' hook timeout, which removes the hook; watchKeyHook (platform.ts) then restarts it. */
+export function trimNow(deep = false): void {
   const empty = process.platform === 'win32' ? trimmer() : null
   collect()
   if (!empty) return
-  const pids = new Set(app.getAppMetrics().filter((m) => m.type !== 'Browser').map((m) => m.pid))
+  const pids = new Set(app.getAppMetrics().filter((m) => deep || m.type !== 'Browser').map((m) => m.pid))
   if (engine.pid) pids.add(engine.pid)
   for (const pid of pids) try { empty(pid) } catch { /* process just exited */ }
 }
 
 let trimTimer: NodeJS.Timeout | undefined
 /** Call after any activity (dictation, engine start, dashboard closed): trims once Murmur has been quiet for 20 s. */
-export function idleTrim(ms = 20_000): void {
+export function idleTrim(ms = 20_000, deep = false): void {
   clearTimeout(trimTimer)
-  trimTimer = setTimeout(() => { if (quiet()) trimNow() }, ms)
+  trimTimer = setTimeout(() => { if (quiet()) trimNow(deep) }, ms)
   trimTimer.unref()
 }
 
@@ -67,7 +67,7 @@ export function armUnload(): void {
     if (!quiet() || engine.status.state !== 'ready') return armUnload()
     engine.unload()
     logTo('timing.log', `model unloaded (idle ${min} min)`)
-    idleTrim(5_000)
+    idleTrim(5_000, true) // long idle: the main process too (~60 MB after hours of use)
   }, min * 60_000)
   unloadTimer.unref()
 }
