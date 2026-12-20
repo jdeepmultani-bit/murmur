@@ -217,7 +217,7 @@ export function compactTranscript(lines: MeetingLine[]): string {
   return out.map((o) => `${stamp(o.t)} ${o.who} ${o.text}`).join('\n')
 }
 
-export interface AiNotes { title: string; summary: string[]; topics: MeetingTopic[]; actions: ActionItem[]; speakers: Record<string, string>; remote: number }
+export interface AiNotes { title: string; summary: string[]; topics: MeetingTopic[]; actions: ActionItem[]; decisions: string[]; questions: string[]; speakers: Record<string, string>; remote: number }
 
 const strs = (v: unknown, n: number, len = 200): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().slice(0, len)).slice(0, n) : [])
 const clock = (v: unknown): number => {
@@ -245,7 +245,7 @@ export function parseAiNotes(raw: string): AiNotes | null {
   const summary = strs(j.summary, 5)
   if (!summary.length && !topics.length) return null
   const remote = typeof j.remote === 'number' && j.remote >= 0 && j.remote <= 20 ? Math.floor(j.remote) : 0
-  return { title: typeof j.title === 'string' ? j.title.trim().slice(0, 80) : '', summary, topics, actions, speakers, remote }
+  return { title: typeof j.title === 'string' ? j.title.trim().slice(0, 80) : '', summary, topics, actions, decisions: strs(j.decisions, 4), questions: strs(j.questions, 4), speakers, remote }
 }
 
 /** Joins the notes of the two halves of a very long meeting (no extra model call). */
@@ -256,6 +256,8 @@ export function mergeAiNotes(a: AiNotes, b: AiNotes): AiNotes {
     summary: [...a.summary, ...b.summary].slice(0, 5),
     topics: [...a.topics, ...b.topics],
     actions: [...a.actions, ...b.actions].filter((x) => !seen.has(x.text.toLowerCase()) && seen.add(x.text.toLowerCase())),
+    decisions: [...a.decisions, ...b.decisions].slice(0, 6),
+    questions: [...a.questions, ...b.questions].slice(0, 6),
     // pieces that disagree about who was on the call: show no names rather than wrong ones
     speakers: a.remote === b.remote && Object.keys(a.speakers).every((k) => !(k in b.speakers) || b.speakers[k] === a.speakers[k]) ? { ...b.speakers, ...a.speakers } : {},
     remote: Math.max(a.remote, b.remote)

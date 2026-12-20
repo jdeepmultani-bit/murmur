@@ -89,20 +89,43 @@ function finish(id: string): void {
   const compact = compactTranscript(m.transcript)
   const wanted = db.settings.groqFormat && !!groqKey() && compact.split(/\s+/).length >= 40
   void deps.aiNotes?.(compact).then((ai) => {
-    if (!m.summary || !db.meetings.includes(m)) return // deleted meanwhile: do not bring it back
-    if (!ai) {
-      if (wanted) (m.aiFailed = true, saveMeeting(m), deps.push())
-      return
-    }
-    delete m.aiFailed
-    m.remoteSpeakers = ai.remote
-    if (ai.title) m.title = ai.title
-    m.topics = ai.topics
-    m.speakers = ai.speakers
-    m.summary = { ...m.summary, summary: ai.summary.length ? ai.summary : m.summary.summary, actions: ai.actions }
-    saveMeeting(m)
-    deps.push()
+    if (ai) applyAi(m, ai)
+    else if (wanted && m.summary && db.meetings.includes(m)) (m.aiFailed = true, saveMeeting(m), deps.push())
   })
+}
+
+/** Groq's notes replace the offline ones (decisions and questions too: the offline ones are guesses). */
+function applyAi(m: Meeting, ai: AiNotes): void {
+  if (!m.summary || !db.meetings.includes(m)) return // deleted meanwhile: do not bring it back
+  delete m.aiFailed
+  m.remoteSpeakers = ai.remote
+  if (ai.title) m.title = ai.title
+  m.topics = ai.topics
+  m.speakers = ai.speakers
+  m.summary = { ...m.summary, summary: ai.summary.length ? ai.summary : m.summary.summary, actions: ai.actions, decisions: ai.decisions, questions: ai.questions }
+  saveMeeting(m)
+  deps.push()
+}
+
+const regenerating = new Set<string>()
+/** "Create AI notes" on a saved meeting: the same Groq pipeline as at the end of a meeting, run on the stored transcript. */
+export async function regenNotes(id: string): Promise<{ ok: boolean; error?: string }> {
+  const m = validId(id) ? db.meetings.find((x) => x.id === id) : undefined
+  if (!m || !m.endedAt || live?.id === id) return { ok: false, error: 'Note not found' }
+  if (!db.settings.groqFormat || !groqKey() || !deps.aiNotes) return { ok: false, error: 'Add a Groq key and turn on AI cleanup in Settings' }
+  const compact = compactTranscript(m.transcript)
+  if (compact.split(/\s+/).length < 40) return { ok: false, error: 'Too little was said for AI notes' }
+  if (regenerating.has(id)) return { ok: false, error: 'Already writing notes' }
+  regenerating.add(id)
+  try {
+    m.summary ??= summarise(m.transcript, db.vault.terms) // notes cut short by a crash never got one
+    const ai = await deps.aiNotes(compact)
+    if (!ai) return { ok: false, error: 'Groq did not answer. Try again.' }
+    applyAi(m, ai)
+    return { ok: true }
+  } finally {
+    regenerating.delete(id)
+  }
 }
 
 /** A chunk of 16 kHz mono WAV from the overlay recorder: 'me' = mic, 'them' = call audio, 'mix' = the only stream there is (no speaker known). */
@@ -192,6 +215,8 @@ export function deleteAudio(id: string): void {
 /** Ticks or unticks one action item of a saved note; the text must match so a list that changed meanwhile is not mis-ticked. */
 export function setActionDone(id: string, index: number, text: string, done: boolean): void {
   const m = validId(id) ? db.meetings.find((x) => x.id === id) : undefined
+  // notes cut short by a crash have no stored summary: the page shows summarise(transcript), so store exactly that (no boost terms, or the text check below fails)
+  if (m && !m.summary && m.endedAt && live?.id !== id) m.summary = summarise(m.transcript)
   const a = Number.isInteger(index) && index >= 0 ? m?.summary?.actions[index] : undefined
   if (!m || !a || a.text !== text || typeof done !== 'boolean') return
   if (done) a.done = true
