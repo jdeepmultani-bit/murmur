@@ -1,6 +1,6 @@
 // Optional Groq cloud support (off unless the user adds their own key): transcription fallback and layout tidy-up.
 // Called from the main process only. Audio goes to Groq only in the Groq engine modes; formatting sends text only.
-import { bestLines, compactTranscript, mergeAiNotes, parseAiNotes, type AiNotes } from '../shared/notes'
+import { bestLines, compactTranscript, mergeAll, parseAiNotes, type AiNotes } from '../shared/notes'
 import type { MeetingLine } from '../shared/types'
 const API = 'https://api.groq.com/openai/v1'
 
@@ -116,9 +116,9 @@ export async function groqClean(raw: string, ctx: { category: string; style: str
 }
 
 // ---- meeting notes and Ask (text only; one call each)
-const NOTES_PROMPT = `Meeting transcript, one utterance per line: "mm:ss M|T text". M = me (mic), T = other people on the call. Reply with JSON only: {"title":str,"summary":str[<=5],"topics":[{"title":str,"from":"mm:ss","to":"mm:ss","points":str[]}],"actions":[{"text":str,"owner":str}],"speakers":{"S1":"name"}}
-Rules: actions only for concrete commitments or requests with a clear owner; ignore small talk; owner is "Me" or the speaker's name/label. Split T into Speaker 1/2/3 only if clear; put a name in speakers only if someone is addressed by name or introduces themselves, else call them "Speaker 1". Never invent facts.`
-const ASK_PROMPT = `Answer the question about a meeting using only the notes and transcript lines given (M = me, T = others). Be brief. If the answer is not there, say it was not discussed.`
+const NOTES_PROMPT = `Meeting transcript, one utterance per line: "mm:ss M|T|S text". M = me (mic), T = other people on the call, S = speaker unknown (mixed audio). Reply with JSON only: {"title":str,"summary":str[<=5],"topics":[{"title":str,"from":"mm:ss","to":"mm:ss","points":str[]}],"actions":[{"text":str,"owner":str}],"speakers":{"S1":"name"},"remote":n}
+Rules: actions only for concrete commitments or requests with a clear owner; ignore small talk; owner is "Me" only for M lines, else the speaker's name/label. remote = how many different people spoke in T. Name someone in speakers only if addressed by name or self-introduced, else "Speaker 1". Never invent facts.`
+const ASK_PROMPT = `Answer the question about a meeting using only the notes and transcript lines given (M = me, T = others, S = unknown). Be brief. If the answer is not there, say it was not discussed.`
 
 /** One chat call; the reply text, or null on any failure. Same model list and reasoning settings as the cleanup. */
 async function chat(key: string, system: string, user: string, maxTokens: number, json: boolean, ms: number): Promise<string | null> {
@@ -147,17 +147,28 @@ async function chat(key: string, system: string, user: string, maxTokens: number
 
 const words = (t: string) => (t.match(/\S+/g) ?? []).length
 
-/** Title, summary, topics, actions and speaker names from Groq, or null on any failure so the offline notes stay. Over ~6000 words: two halves, merged here. */
+/** Title, summary, topics, actions and speaker names from Groq, or null on any failure so the offline notes stay. Over ~6000 words: pieces run one after another and merged here. */
 export async function groqNotes(compact: string, key: string): Promise<AiNotes | null> { // compact = compactTranscript(lines)
   const n = words(compact)
   if (n < 40) return null
-  const one = async (t: string) => parseAiNotes((await chat(key, NOTES_PROMPT, t, Math.min(900, Math.max(400, Math.round(300 + words(t) * 0.08))), true, 40_000)) ?? '')
+  // 1800 tokens: the JSON must not be cut off, and thinking tokens count too
+  const one = async (t: string) => parseAiNotes((await chat(key, NOTES_PROMPT, t, 1800, true, 60_000)) ?? '')
   if (n <= 6000) return one(compact)
+  // long meetings: pieces of about 5000 words, one after another (rate limits); more than 6 pieces: 6 evenly spread ones
   const rows = compact.split('\n')
-  let cut = 0
-  for (let acc = 0; cut < rows.length && acc < n / 2; cut++) acc += words(rows[cut])
-  const [a, b] = await Promise.all([one(rows.slice(0, cut).join('\n')), one(rows.slice(cut).join('\n'))])
-  return a && b ? mergeAiNotes(a, b) : a ?? b
+  const pieces: string[] = []
+  for (let cur: string[] = [], w = 0, i = 0; i < rows.length; i++) {
+    cur.push(rows[i])
+    w += words(rows[i])
+    if (w >= 5000 || i === rows.length - 1) (pieces.push(cur.join('\n')), (cur = []), (w = 0))
+  }
+  const use = pieces.length > 6 ? Array.from({ length: 6 }, (_, k) => pieces[Math.floor((k * pieces.length) / 6)]) : pieces
+  const parts: AiNotes[] = []
+  for (const p of use) {
+    const r = await one(p)
+    if (r) parts.push(r)
+  }
+  return parts.length ? mergeAll(parts) : null
 }
 
 /** Short answer from the stored summary and the 12 best-matching lines only, or null if Groq failed. */

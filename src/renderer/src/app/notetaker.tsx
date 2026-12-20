@@ -95,7 +95,7 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
       )}
 
       {live ? (
-        <p className="muted">Notes are written when you stop. Live transcript is below.</p>
+        <p className="muted">Notes are written when you stop. Live transcript is below.{m.backlogSec ? ` Transcribing ${m.backlogSec} s of audio still waiting…` : ''}</p>
       ) : (
         <>
           {sm.terms.length > 0 && (
@@ -107,6 +107,8 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
               ))}
             </div>
           )}
+          {m.aiFailed && <p className="muted small">AI notes unavailable, showing offline notes.</p>}
+          {Object.values(m.speakers ?? {}).length > 0 && <p className="muted small">Participants: {Object.values(m.speakers ?? {}).join(', ')}</p>}
           <Section title="Summary" items={sm.summary.map((text) => ({ text }))} empty="Too little was said to summarise." />
           {(m.topics?.length ?? 0) > 0 && <Section title="Topics" items={m.topics!.map((t) => ({ text: [t.title, ...t.points].join(' · '), meta: `${stamp(t.from)}-${stamp(t.to)}` }))} empty="" />}
           <Section title="Action items" check items={sm.actions.map((a) => ({ text: a.text, meta: [a.owner, a.due].filter(Boolean).join(' · ') }))} empty="No action items heard." />
@@ -134,7 +136,7 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
             {m.transcript.map((l, i) => (
               <p key={i}>
                 <span className="ntStamp">{stamp(l.t)}</span>
-                {l.speaker && <b>{speakerLabel(m, l)}: </b>}
+                {speakerLabel(m, l) && <b>{speakerLabel(m, l)}: </b>}
                 {l.text}
               </p>
             ))}

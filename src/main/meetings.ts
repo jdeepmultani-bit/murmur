@@ -4,8 +4,9 @@
 import { app, desktopCapturer, globalShortcut, Notification, session, type WebFrameMain } from 'electron'
 import fs from 'fs'
 import path from 'path'
+import { groqKey } from './state'
 import { autoStopReason, detectMeeting, MeetingDebounce } from '../shared/meetingDetect'
-import { type AiNotes, cleanChunk, compactTranscript, dropEchoes, noteFileName, notesMarkdown, summarise } from '../shared/notes'
+import { type AiNotes, cleanChunk, compactTranscript, dropEchoes, isHallucination, isSpeech, noteFileName, notesMarkdown, summarise, validId } from '../shared/notes'
 import { dropPhantomThanks } from '../shared/phantom'
 import type { Meeting } from '../shared/types'
 import { db, deleteMeeting, saveMeeting } from './store'
@@ -30,7 +31,9 @@ let finalising: ReturnType<typeof setTimeout> | null = null
 let queue: Promise<unknown> = Promise.resolve()
 const debounce = new MeetingDebounce(2, 3)
 let poll: ReturnType<typeof setInterval> | null = null
-const QUIET_PEAK = 0.0015 // chunks quieter than this are not sent to whisper
+const QUIET_PEAK = 0.003 // chunks quieter than this are not sent to whisper (soft voices are still above it)
+let backlog = 0 // seconds of audio queued for whisper
+const BACKLOG_WARN = 120, BACKLOG_MAX = 600
 let watched: string | null = null // call app the note was started for; null = started by hand
 let lastSpeech = 0
 let goneSince: number | null = null
@@ -43,6 +46,7 @@ export function startNotes(appName = 'Meeting', title = '', detected = false): v
   live = { id: `${now.getTime()}`, title: title || `${appName} notes, ${hhmm}`, app: appName, startedAt: now.getTime(), endedAt: 0, transcript: [], summary: null }
   saveMeeting(live)
   watched = detected ? appName : null
+  backlog = 0
   lastSpeech = now.getTime()
   goneSince = null
   deps.toOverlay('notes', { on: true, id: live.id, deviceId: db.settings.micDeviceId, keepAudio: db.settings.keepMeetingAudio })
@@ -67,13 +71,22 @@ function finish(id: string): void {
   live.endedAt = Date.now()
   const m = live
   m.transcript = dropEchoes(m.transcript)
+  delete m.backlogSec
   m.summary = summarise(m.transcript, db.vault.terms)
   saveMeeting(m)
   live = null
   deps.push()
   // Groq's notes replace the offline ones a moment later; the offline ones stay if Groq is off, slow or fails
-  void deps.aiNotes?.(compactTranscript(m.transcript)).then((ai) => {
-    if (!ai || !m.summary || !db.meetings.includes(m)) return // deleted meanwhile: do not bring it back
+  const compact = compactTranscript(m.transcript)
+  const wanted = db.settings.groqFormat && !!groqKey() && compact.split(/\s+/).length >= 40
+  void deps.aiNotes?.(compact).then((ai) => {
+    if (!m.summary || !db.meetings.includes(m)) return // deleted meanwhile: do not bring it back
+    if (!ai) {
+      if (wanted) (m.aiFailed = true, saveMeeting(m), deps.push())
+      return
+    }
+    delete m.aiFailed
+    m.remoteSpeakers = ai.remote
     if (ai.title) m.title = ai.title
     m.topics = ai.topics
     m.speakers = ai.speakers
@@ -83,25 +96,40 @@ function finish(id: string): void {
   })
 }
 
-/** A chunk of 16 kHz mono WAV from one track of the overlay recorder: the mic ('me') or the call audio ('them'). */
+/** A chunk of 16 kHz mono WAV from the overlay recorder: 'me' = mic, 'them' = call audio, 'mix' = the only stream there is (no speaker known). */
 export function onChunk(id: string, who: string, audio: Uint8Array, offsetMs: number, peak: number, final: boolean): void {
-  const speaker = who === 'them' ? 'them' : 'me'
+  const speaker = who === 'them' ? 'them' : who === 'me' ? 'me' : undefined
   if (!live || live.id !== id) return
+  const sec = Math.max(0, (audio.length - 44) / 32000)
+  if (backlog > BACKLOG_MAX && !final) return void console.warn(`notes: whisper is ${Math.round(backlog)} s behind, chunk dropped`)
+  if (backlog > BACKLOG_WARN && backlog - sec <= BACKLOG_WARN) console.warn(`notes: whisper is ${Math.round(backlog)} s behind, chunks are queued in order`)
+  backlog += sec
+  live.backlogSec = Math.round(backlog)
+  deps.push()
   queue = queue.then(async () => {
-    if (!live || live.id !== id) return
-    if (peak >= QUIET_PEAK) {
-      while (deps.dictating()) await sleep(300)
-      try {
-        const tr = await deps.transcribe(audio, { language: 'en', vocabulary: deps.vocabulary() })
-        const text = cleanChunk(dropPhantomThanks(tr.text, audio))
-        if (text && live && live.id === id) {
-          live.transcript.push({ t: offsetMs, text, speaker })
-          live.transcript.sort((a, b) => a.t - b.t) // the two tracks interleave
-          lastSpeech = Date.now()
-          saveMeeting(live)
-          deps.push()
-        }
-      } catch { /* a failed chunk is skipped; the meeting carries on */ }
+    try {
+      if (!live || live.id !== id) return
+      let text = ''
+      if (peak >= QUIET_PEAK) {
+        while (deps.dictating()) await sleep(300)
+        try {
+          const tr = await deps.transcribe(audio, { language: 'en', vocabulary: deps.vocabulary() })
+          text = cleanChunk(dropPhantomThanks(tr.text, audio))
+          if (isHallucination(text, peak)) text = ''
+        } catch { /* a failed chunk is skipped; the meeting carries on */ }
+      }
+      if (!live || live.id !== id) return
+      if (text) {
+        live.transcript.push({ t: offsetMs, text, ...(speaker ? { speaker } : {}), peak: Math.round(peak * 1000) / 1000 })
+        live.transcript.sort((a, b) => a.t - b.t) // the two tracks interleave
+      }
+      if (isSpeech(text, peak)) lastSpeech = Date.now() // not just any text: whisper invents words on noise, and fails on some real speech
+      backlog = Math.max(0, backlog - sec)
+      live.backlogSec = Math.round(backlog)
+      saveMeeting(live)
+      deps.push()
+    } finally {
+      if (!(live && live.id === id)) backlog = 0
     }
     if (final) finish(id)
   })
@@ -112,14 +140,14 @@ export function notesError(id: string): void {
 }
 
 export function removeMeeting(id: string): void {
-  if (live?.id === id) return
+  if (!validId(id) || live?.id === id) return
   const f = audioFile(id)
   if (f) fs.rmSync(f, { force: true })
   deleteMeeting(id)
   deps.push()
 }
 
-const audioFile = (id: string): string => (/^[\w-]+$/.test(id) ? path.join(app.getPath('userData'), 'meeting-audio', `${id}.webm`) : '')
+const audioFile = (id: string): string => (validId(id) ? path.join(app.getPath('userData'), 'meeting-audio', `${id}.webm`) : '')
 
 /** Next piece of the compressed meeting audio from the overlay; the path is always built here from the id. */
 export function onAudio(id: string, bytes: Uint8Array): void {

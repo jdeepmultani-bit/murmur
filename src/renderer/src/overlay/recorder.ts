@@ -172,7 +172,7 @@ export function chime(up: boolean): void {
   setTimeout(() => void ctx.close(), 300)
 }
 
-type Who = 'me' | 'them'
+type Who = 'me' | 'them' | 'mix' // mix = the only stream (mic alone): nobody can tell who spoke
 
 /** Meeting notes capture: the mic and the system audio ("them") are chunked separately into 8-13 s WAV pieces cut at quiet moments, so every line knows who spoke.
  *  Optionally the mix is also compressed (opus, 24 kbit/s) and handed out in pieces for the app folder; nothing big stays in memory. */
@@ -208,7 +208,7 @@ export class NotesRecorder {
     this.flushers = this.streams.map((s, i) => {
       const src = ctx.createMediaStreamSource(s)
       src.connect(mix)
-      return this.track(ctx, src, i ? 'them' : 'me', onChunk)
+      return this.track(ctx, src, this.streams.length === 1 ? 'mix' : i ? 'them' : 'me', onChunk)
     })
     if (onAudio && typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
       const dest = ctx.createMediaStreamDestination()

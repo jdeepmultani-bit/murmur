@@ -143,6 +143,7 @@ export function notesMarkdown(m: Meeting): string {
     '## Summary',
     list(sm.summary),
     '',
+    ...(Object.values(m.speakers ?? {}).length ? [`Participants: ${Object.values(m.speakers ?? {}).join(', ')}`, ''] : []),
     ...(m.topics?.length ? ['## Topics', ...m.topics.map((t) => `### ${t.title} (${stamp(t.from)}-${stamp(t.to)})\n${t.points.map((p) => `- ${p}`).join('\n')}`), ''] : []),
     '## Decisions',
     list(sm.decisions),
@@ -154,7 +155,7 @@ export function notesMarkdown(m: Meeting): string {
     list(sm.questions),
     '',
     '## Transcript',
-    ...m.transcript.map((l) => `**[${stamp(l.t)}]** ${l.speaker ? `${speakerLabel(m, l)}: ` : ''}${l.text}`),
+    ...m.transcript.map((l) => `**[${stamp(l.t)}]** ${speakerLabel(m, l) ? `${speakerLabel(m, l)}: ` : ''}${l.text}`),
     ''
   ].join('\n')
 }
@@ -181,29 +182,44 @@ export function silenceCut(x: Float32Array, rate: number, minSec = 20, maxSec = 
   return best
 }
 
-/** Who a line is attributed to: the mic is always Me; call audio takes the AI's name only when it found exactly one. */
+/** Who a line is attributed to: the mic is Me; call audio takes a name only when the AI says exactly one person spoke there. '' = unknown (mixed audio). */
 export function speakerLabel(m: Meeting, l: MeetingLine): string {
-  if (l.speaker !== 'them') return 'Me'
+  if (l.speaker === 'me') return 'Me'
+  if (l.speaker !== 'them') return ''
   const names = Object.values(m.speakers ?? {})
-  return names.length === 1 ? names[0] : 'Them'
+  return names.length === 1 && m.remoteSpeakers === 1 ? names[0] : 'Them'
 }
 
-/** The mic can pick up the speakers: a 'me' line whose words were mostly heard on the call audio around the same time is an echo. */
+/** An id that is safe to put in a file name. */
+export const validId = (id: unknown): id is string => typeof id === 'string' && /^[\w-]+$/.test(id)
+
+const WORDS = (s: string) => s.toLowerCase().match(/[a-z0-9']+/g) ?? []
+const STOCK = new Set(['you', 'bye', 'thank', 'thanks', 'okay', 'ok', 'so', 'yeah', 'hmm', 'uh', 'um', 'oh', 'the', 'and', 'i', 'a', 'it', 'hello', 'hi', 'good', 'please', 'subtitles', 'amara', 'org'])
+/** Whisper invents a stock word or two on noise: such a text on a near-silent chunk is not speech. */
+export const isHallucination = (text: string, peak: number): boolean => {
+  const w = WORDS(text)
+  return peak < 0.01 && w.length <= 2 && w.every((x) => STOCK.has(x))
+}
+/** Counts as someone speaking (keeps a note alive): 3+ real words on an audible chunk, or a clearly loud chunk even if whisper failed. */
+export const isSpeech = (text: string, peak: number): boolean => (peak > 0.005 && !isHallucination(text, peak) && WORDS(text).length >= 3) || peak >= 0.05
+
+/** The mic can pick up the speakers: a quiet 'me' line of 5+ words, 80% of which the call audio said at about the same time, is an echo. A loud mic line is the user really speaking. */
 export function dropEchoes(lines: MeetingLine[]): MeetingLine[] {
   const them = lines.filter((l) => l.speaker === 'them')
   return lines.filter((l) => {
-    const mine = tokens(l.text)
-    if (l.speaker !== 'me' || mine.length < 3) return true
-    const heard = new Set(them.filter((x) => Math.abs(x.t - l.t) < 13000).flatMap((x) => tokens(x.text)))
-    return mine.filter((w) => heard.has(w)).length / mine.length < 0.6
+    const mine = WORDS(l.text)
+    if (l.speaker !== 'me' || mine.length < 5 || (l.peak ?? 0) >= ECHO_PEAK) return true
+    const heard = new Set(them.filter((x) => Math.abs(x.t - l.t) < 13000).flatMap((x) => WORDS(x.text)))
+    return mine.filter((w) => heard.has(w)).length / mine.length < 0.8
   })
 }
+const ECHO_PEAK = 0.06 // a mic chunk this loud holds the user's own voice, not just speaker bleed
 
 /** One line per utterance, "mm:ss M|T text", consecutive same-speaker lines merged: the cheapest form to send to a model. */
 export function compactTranscript(lines: MeetingLine[]): string {
   const out: { t: number; who: string; text: string }[] = []
   for (const l of lines) {
-    const who = l.speaker === 'them' ? 'T' : 'M'
+    const who = l.speaker === 'them' ? 'T' : l.speaker === 'me' ? 'M' : 'S'
     const last = out[out.length - 1]
     if (last?.who === who) last.text += ' ' + l.text.trim()
     else out.push({ t: l.t, who, text: l.text.trim() })
@@ -211,7 +227,7 @@ export function compactTranscript(lines: MeetingLine[]): string {
   return out.map((o) => `${stamp(o.t)} ${o.who} ${o.text}`).join('\n')
 }
 
-export interface AiNotes { title: string; summary: string[]; topics: MeetingTopic[]; actions: ActionItem[]; speakers: Record<string, string> }
+export interface AiNotes { title: string; summary: string[]; topics: MeetingTopic[]; actions: ActionItem[]; speakers: Record<string, string>; remote: number }
 
 const strs = (v: unknown, n: number, len = 200): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().slice(0, len)).slice(0, n) : [])
 const clock = (v: unknown): number => {
@@ -235,7 +251,8 @@ export function parseAiNotes(raw: string): AiNotes | null {
   if (j.speakers && typeof j.speakers === 'object') for (const [k, v] of Object.entries(j.speakers).slice(0, 6)) if (typeof v === 'string' && v.trim()) speakers[k.slice(0, 10)] = v.trim().slice(0, 40)
   const summary = strs(j.summary, 5)
   if (!summary.length && !topics.length) return null
-  return { title: typeof j.title === 'string' ? j.title.trim().slice(0, 80) : '', summary, topics, actions, speakers }
+  const remote = typeof j.remote === 'number' && j.remote >= 0 && j.remote <= 20 ? Math.floor(j.remote) : 0
+  return { title: typeof j.title === 'string' ? j.title.trim().slice(0, 80) : '', summary, topics, actions, speakers, remote }
 }
 
 /** Joins the notes of the two halves of a very long meeting (no extra model call). */
@@ -246,8 +263,18 @@ export function mergeAiNotes(a: AiNotes, b: AiNotes): AiNotes {
     summary: [...a.summary, ...b.summary].slice(0, 5),
     topics: [...a.topics, ...b.topics],
     actions: [...a.actions, ...b.actions].filter((x) => !seen.has(x.text.toLowerCase()) && seen.add(x.text.toLowerCase())),
-    speakers: { ...b.speakers, ...a.speakers }
+    // pieces that disagree about who was on the call: show no names rather than wrong ones
+    speakers: a.remote === b.remote && Object.keys(a.speakers).every((k) => !(k in b.speakers) || b.speakers[k] === a.speakers[k]) ? { ...b.speakers, ...a.speakers } : {},
+    remote: Math.max(a.remote, b.remote)
   }
+}
+
+/** Notes of several pieces of one long meeting, in order; the summary takes bullets from every piece in turn. */
+export function mergeAll(parts: AiNotes[]): AiNotes {
+  const m = parts.reduce(mergeAiNotes)
+  const summary: string[] = []
+  for (let i = 0; summary.length < 5 && parts.some((p) => i < p.summary.length); i++) for (const p of parts) if (p.summary[i] && summary.length < 5) summary.push(p.summary[i])
+  return { ...m, summary }
 }
 
 /** The n lines that share the most words with the question (earlier line wins ties), in spoken order. */

@@ -38,10 +38,11 @@ export class MeetingDebounce {
 export const GONE_MS = 60_000 // the call window has been closed this long
 export const SILENT_MS = 10 * 60_000 // nobody spoke on either track
 export const CAP_MS = 4 * 3600_000
-/** Why a running note should stop now, or null. goneSince = since when the detected call window is missing (null: it is there, or the note was started by hand). */
+/** Why a running note should stop now, or null. goneSince = since when the detected call window is missing (null: it is there, or the note was started by hand).
+ *  A missing window alone is not enough (a browser tab switch or a Zoom screen share hides it): nobody must have spoken for that long too. */
 export function autoStopReason(o: { now: number; startedAt: number; lastSpeechAt: number; goneSince: number | null }): 'cap' | 'silence' | 'app' | null {
   if (o.now - o.startedAt >= CAP_MS) return 'cap'
   if (o.now - o.lastSpeechAt >= SILENT_MS) return 'silence'
-  if (o.goneSince !== null && o.now - o.goneSince >= GONE_MS) return 'app'
+  if (o.goneSince !== null && o.now - o.goneSince >= GONE_MS && o.now - o.lastSpeechAt >= GONE_MS) return 'app'
   return null
 }

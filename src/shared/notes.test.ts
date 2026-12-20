@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { autoStopReason, CAP_MS, detectMeeting, GONE_MS, MeetingDebounce, SILENT_MS } from './meetingDetect'
-import { bestLines, cleanChunk, compactTranscript, dropEchoes, mergeAiNotes, noteFileName, notesMarkdown, parseAiNotes, silenceCut, summarise } from './notes'
+import { bestLines, cleanChunk, compactTranscript, dropEchoes, isHallucination, isSpeech, mergeAiNotes, mergeAll, noteFileName, notesMarkdown, parseAiNotes, silenceCut, speakerLabel, summarise, validId } from './notes'
 import type { Meeting } from './types'
 
 const talk = [
@@ -111,7 +111,7 @@ describe('transcript for the model', () => {
     { t: 3700000, text: 'Old note line' }
   ]
   it('merges same-speaker lines, one per utterance', () => {
-    expect(compactTranscript(l)).toBe('00:00 M Hi. How are you?\n00:09 T Fine, Mohib.\n1:01:40 M Old note line')
+    expect(compactTranscript(l)).toBe('00:00 M Hi. How are you?\n00:09 T Fine, Mohib.\n1:01:40 S Old note line')
   })
   it('drops a mic line that the call audio already carried', () => {
     const x = [
@@ -126,7 +126,7 @@ describe('transcript for the model', () => {
 describe('parseAiNotes', () => {
   const good = '```json\n{"title":"Budget","summary":["a","b"],"topics":[{"title":"T","from":"00:10","to":"1:00:05","points":["p"]}],"actions":[{"text":"Send forecast","owner":"Me"},{"text":""}],"speakers":{"S1":"Mohib"}}\n```'
   it('parses fenced JSON and converts times', () => {
-    expect(parseAiNotes(good)).toEqual({ title: 'Budget', summary: ['a', 'b'], topics: [{ title: 'T', from: 10000, to: 3605000, points: ['p'] }], actions: [{ text: 'Send forecast', owner: 'Me', done: false }], speakers: { S1: 'Mohib' } })
+    expect(parseAiNotes(good)).toEqual({ title: 'Budget', summary: ['a', 'b'], topics: [{ title: 'T', from: 10000, to: 3605000, points: ['p'] }], actions: [{ text: 'Send forecast', owner: 'Me', done: false }], speakers: { S1: 'Mohib' }, remote: 0 })
   })
   it('rejects bad output', () => {
     for (const bad of ['', 'sorry', '{"summary": ', '{"summary":[]}', '[1]', '{"summary":"x"}']) expect(parseAiNotes(bad)).toBeNull()
@@ -149,6 +149,7 @@ describe('ask + auto stop + export', () => {
   it('decides when to stop', () => {
     const o = { now: 10 * 3600_000, startedAt: 9 * 3600_000, lastSpeechAt: 10 * 3600_000 - 60_000, goneSince: null }
     expect(autoStopReason(o)).toBeNull()
+    expect(autoStopReason({ ...o, lastSpeechAt: o.now - 30_000, goneSince: o.now - GONE_MS })).toBeNull() // window gone but someone spoke 60 s ago: tab switch / screen share
     expect(autoStopReason({ ...o, goneSince: o.now - GONE_MS })).toBe('app')
     expect(autoStopReason({ ...o, goneSince: o.now - GONE_MS + 1 })).toBeNull()
     expect(autoStopReason({ ...o, lastSpeechAt: o.now - SILENT_MS })).toBe('silence')
@@ -159,12 +160,53 @@ describe('ask + auto stop + export', () => {
       id: '2', title: 'Plan', app: 'Zoom', startedAt: Date.UTC(2026, 2, 1, 10), endedAt: Date.UTC(2026, 2, 1, 10, 30),
       transcript: [{ t: 5000, text: 'Hello', speaker: 'them' }, { t: 9000, text: 'Hi', speaker: 'me' }],
       summary: { summary: ['S'], actions: [{ text: 'Send it', owner: 'Mohib', done: true }], decisions: [], questions: [], terms: [] },
-      topics: [{ title: 'Intro', from: 0, to: 65000, points: ['greeted'] }], speakers: { S1: 'Mohib' }
+      topics: [{ title: 'Intro', from: 0, to: 65000, points: ['greeted'] }], speakers: { S1: 'Mohib' }, remoteSpeakers: 1
     }
     const md = notesMarkdown(m)
     expect(md).toContain('### Intro (00:00-01:05)\n- greeted')
     expect(md).toContain('- [x] Send it (Mohib)')
     expect(md).toContain('**[00:05]** Mohib: Hello')
     expect(md).toContain('**[00:09]** Me: Hi')
+    expect(md).toContain('Participants: Mohib')
+  })
+})
+
+describe('review fixes', () => {
+  const echo = 'we should ship the budget forecast on friday'
+  const them = { t: 2000, text: 'We should ship the budget forecast on Friday.', speaker: 'them' as const }
+  it('keeps a loud mic line, a short one, and one with no call audio around it', () => {
+    expect(dropEchoes([{ t: 0, text: echo, speaker: 'me', peak: 0.2 }, them])).toHaveLength(2)
+    expect(dropEchoes([{ t: 0, text: 'the forecast on friday', speaker: 'me', peak: 0.01 }, them])).toHaveLength(2) // under 5 words
+    expect(dropEchoes([{ t: 0, text: echo, speaker: 'me', peak: 0.01 }, { ...them, t: 60000 }])).toHaveLength(2)
+    expect(dropEchoes([{ t: 0, text: echo, speaker: 'me', peak: 0.01 }, them]).map((l) => l.speaker)).toEqual(['them'])
+    expect(dropEchoes([{ t: 0, text: 'ok sure thing' }, { t: 1, text: 'ok sure thing', speaker: 'them' }])).toHaveLength(2)
+  })
+  it('tells speech from noise', () => {
+    expect(isHallucination('you', 0.004)).toBe(true)
+    expect(isHallucination('Bye.', 0.004)).toBe(true)
+    expect(isHallucination('you', 0.2)).toBe(false)
+    expect(isHallucination('send the report', 0.004)).toBe(false)
+    expect(isSpeech('you', 0.004)).toBe(false)
+    expect(isSpeech('send me the report', 0.02)).toBe(true)
+    expect(isSpeech('', 0.3)).toBe(true) // loud but whisper failed
+    expect(isSpeech('hmm ok', 0.02)).toBe(false)
+  })
+  it('names lines only when exactly one remote speaker', () => {
+    const m = { speakers: { S1: 'Mohib' }, remoteSpeakers: 3 } as unknown as Meeting
+    expect(speakerLabel(m, { t: 0, text: 'x', speaker: 'them' })).toBe('Them')
+    expect(speakerLabel({ ...m, remoteSpeakers: 1 } as unknown as Meeting, { t: 0, text: 'x', speaker: 'them' })).toBe('Mohib')
+    expect(speakerLabel(m, { t: 0, text: 'x' })).toBe('')
+  })
+  it('drops speakers when pieces disagree; spreads the summary', () => {
+    const a = parseAiNotes('{"summary":["a1","a2"],"speakers":{"S1":"Mohib"},"remote":1}')!
+    const b = parseAiNotes('{"summary":["b1","b2"],"speakers":{"S1":"Sam"},"remote":1}')!
+    const c = parseAiNotes('{"summary":["c1"],"speakers":{"S1":"Mohib"},"remote":1}')!
+    expect(mergeAiNotes(a, b).speakers).toEqual({})
+    expect(mergeAiNotes(a, c).speakers).toEqual({ S1: 'Mohib' })
+    expect(mergeAll([a, b, c]).summary).toEqual(['a1', 'b1', 'c1', 'a2', 'b2'])
+  })
+  it('accepts only safe ids', () => {
+    for (const bad of ['../settings', 'a/b', 'a\\b', '', '..', 'x.json']) expect(validId(bad)).toBe(false)
+    expect(validId('1766230000000')).toBe(true)
   })
 })

@@ -117,12 +117,12 @@ export const DEFAULT_SETTINGS: Settings = {
   groqKey: '',
   groqFormat: false,
   notesKeys: ['Ctrl', 'Alt', 'N'],
-  keepMeetingAudio: true,
+  keepMeetingAudio: false,
   dock: 'right'
 }
 
 // ---- meeting notes (Notetaker)
-export interface MeetingLine { t: number; text: string; speaker?: 'me' | 'them' } // t = ms since the meeting started; speaker missing in old notes
+export interface MeetingLine { t: number; text: string; speaker?: 'me' | 'them'; peak?: number } // peak = loudest sample of the chunk; speaker is missing for mic-only (mixed) audio and in old notes; t = ms since the meeting started; speaker missing in old notes
 export interface ActionItem { text: string; owner?: string; due?: string; done?: boolean }
 export interface MeetingTopic { title: string; from: number; to: number; points: string[] } // from/to = ms since the meeting started
 export interface NotesSummary { summary: string[]; actions: ActionItem[]; decisions: string[]; questions: string[]; terms: string[] }
@@ -137,5 +137,8 @@ export interface Meeting {
   // all below are missing in notes saved by older versions: read them with ?? defaults
   topics?: MeetingTopic[]
   speakers?: Record<string, string> // AI's guess, e.g. { S1: 'Mohib' }: only names the transcript made clear
+  remoteSpeakers?: number // how many different people the AI heard on the call audio
+  aiFailed?: boolean // AI notes were wanted but the call failed: the offline notes are shown
+  backlogSec?: number // seconds of audio still waiting for whisper (live notes only)
   audioPath?: string
 }
