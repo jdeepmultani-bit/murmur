@@ -4,7 +4,7 @@ import { displayAt, dockBounds, onAnyDisplay, type Disp } from '../shared/placem
 import { hitBox, stepHover, type Box, type HoverState } from '../shared/hover'
 import { leftButtonDown } from './platform'
 import { db, saveSettings } from './store'
-import { setNotesShortcut } from './meetings'
+import { setNotesShortcut, stopNotes } from './meetings'
 import type { Settings } from '../shared/types'
 import { combos, machine, overlayLog, pushState, refreshGpu, res, S } from './state'
 import { releaseHold } from './dictation'
@@ -123,6 +123,7 @@ export function createOverlay(): void {
     S.phase = 'idle'
     machine.sync(false)
     releaseHold()
+    stopNotes() // the recorder died with the overlay: end the meeting instead of leaving it live and silent
     const old = S.overlay
     S.overlay = null
     old?.destroy()
@@ -148,8 +149,8 @@ function pollHover(): void {
   const b = o.getBounds()
   if (!hover.inside && !hitBox(p, b, { x: -60, y: -60, width: b.width + 120, height: b.height + 120 }, 0)) return void (hover.run = 0)
   if (leftButtonDown()) return // a press in progress keeps whatever state it started in
-  // idle zone must be rested on for 150 ms (5 polls) so passing through or grabbing a scrollbar never triggers it; the pill reacts at once
-  const next = stepHover(hover, hitBox(p, b, dockRect), S.phase === 'idle' ? 5 : 1, 2)
+  // idle zone must be rested on for 3 polls so passing through or grabbing a scrollbar never triggers it; the pill reacts at once
+  const next = stepHover(hover, hitBox(p, b, dockRect), S.phase === 'idle' ? 3 : 1, 2)
   const changed = next.inside !== hover.inside
   hover = next
   if (!changed) return

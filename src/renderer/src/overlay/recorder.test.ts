@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { SPEECH_FLOOR } from '../../../shared/phantom'
 import { pauseBelow, tailDone, tickWindow } from './recorder'
 
 describe('pause and tick rules', () => {
   it('pause threshold follows the segment peak but never drops below 0.003', () => {
-    expect(pauseBelow(0)).toBe(0.003)
-    expect(pauseBelow(0.01)).toBe(0.003)
+    expect(pauseBelow(0)).toBe(SPEECH_FLOOR)
+    expect(pauseBelow(0.005)).toBe(SPEECH_FLOOR)
     expect(pauseBelow(0.1)).toBeCloseTo(0.02)
   })
   it('tick window: none when off, 0.2 s latency fallback, capped', () => {

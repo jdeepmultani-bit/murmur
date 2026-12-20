@@ -32,6 +32,7 @@ export const db = {
 export function load(): void {
   fs.mkdirSync(app.getPath('userData'), { recursive: true })
   db.settings = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>('settings.json', {}) }
+  if (db.settings.threads === 8) db.settings.threads = DEFAULT_SETTINGS.threads // 8 was the old default, saved for every existing user: let the CPU-based default apply
   db.stats = migrateStats(readJson<Partial<Stats>>('stats.json', {}))
   db.vault = { ...db.vault, ...readJson<Partial<VaultState>>('vault-terms.json', {}), scanning: false }
   fs.rmSync(file('secrets.bin'), { force: true }) // legacy cloud keys: nothing is stored any more

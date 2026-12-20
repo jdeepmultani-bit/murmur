@@ -46,9 +46,9 @@ export function liftWav(wav: Uint8Array): Uint8Array {
 }
 
 /** Removes an invented closing "Thank you." (silent tail) or an invented lone "Thank you." (very short or faint clip). */
-export function dropPhantomThanks(text: string, wav: Uint8Array): string {
-  const { all, tail, ms, speechMs } = levels(wav) // ms is the recorded length, before any padding
-  if (STOCK_PHRASE.test(text)) return ms < 1000 || speechMs < 150 ? '' : text
+export function dropPhantomThanks(text: string, wav: Uint8Array, lone = true): string {
+  const { all, tail, speechMs } = levels(wav)
+  if (lone && STOCK_PHRASE.test(text)) return speechMs < 150 ? '' : text // lone = false: earlier chunks exist, so this is only a tail
   const m = THANKS.exec(text)
   return m && tail < all * 0.12 ? text.slice(0, m.index).trim() : text // relative: a whispered clip is judged like a loud one
 }

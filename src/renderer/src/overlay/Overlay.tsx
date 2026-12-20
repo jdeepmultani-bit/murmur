@@ -186,7 +186,8 @@ export function Overlay() {
     sendRect()
     const ro = new ResizeObserver(sendRect)
     dockEl.current && ro.observe(dockEl.current)
-    return () => ro.disconnect()
+    window.addEventListener('resize', sendRect) // the window is resized on a dock change, after this was measured
+    return () => (ro.disconnect(), window.removeEventListener('resize', sendRect))
   }, [dock, phase, hover])
   const active = phase === 'listening' || phase === 'processing'
   const showLabel = !!note // transient status only; hover labels live on each button
