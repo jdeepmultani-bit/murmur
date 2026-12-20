@@ -247,22 +247,19 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     const tPaste = Date.now()
     await insertEmail(text.endsWith('\n') ? text : text + ' ', subject, S.targetApp, S.targetTitle, db.settings.keepClipboard)
     S.failed = null // pasted: nothing below may leave a Retry that pastes a second copy
-    try {
-      logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms${aiWhy && aiWhy !== 'ok' ? ` (${aiWhy})` : ''}, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
-      addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: how === 'groq' ? 'groq' : 'local' }, fx)
-      // safeStorage cannot decrypt a key saved under another Windows profile: say so once instead of silently skipping the AI clean-up
-      const day = new Date().toDateString()
-      const keyLost = aiWhy === 'key unreadable' && !keyWarned
-      if (keyLost) (keyWarned = true, logTo('timing.log', 'groq key set but cannot be decrypted on this PC'))
-      if (how === 'fallback' && keyRejected === 'pending') (keyRejected = 'shown', toOverlay('note', { message: 'Groq key rejected: update it in Settings' }))
-      else if (how === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
-      else if (keyLost) toOverlay('note', { message: "Groq key can't be read on this PC: paste it again in Settings" })
-      else if (clippedId === id && clipNoticeDay !== day) (clipNoticeDay = day, toOverlay('note', { message: 'Your mic is too loud: lower its level in Windows Sound settings' })) // clipped audio garbles whisper; no auto gain (it ate whispers)
-      else toOverlay('done')
-      pushState()
-    } catch (e) {
-      logTo('timing.log', `after paste: ${(e as Error).message}`) // history/state failed; the text is already in
-    }
+    const afterPaste = (e: unknown) => logTo('timing.log', `after paste: ${(e as Error).message}`) // the text is already in: log, never report a failure
+    logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms${aiWhy && aiWhy !== 'ok' ? ` (${aiWhy})` : ''}, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
+    try { addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: how === 'groq' ? 'groq' : 'local' }, fx) } catch (e) { afterPaste(e) }
+    // safeStorage cannot decrypt a key saved under another Windows profile: say so once instead of silently skipping the AI clean-up
+    const day = new Date().toDateString()
+    const keyLost = aiWhy === 'key unreadable' && !keyWarned
+    if (keyLost) (keyWarned = true, logTo('timing.log', 'groq key set but cannot be decrypted on this PC'))
+    if (how === 'fallback' && keyRejected === 'pending') (keyRejected = 'shown', toOverlay('note', { message: 'Groq key rejected: update it in Settings' }))
+    else if (how === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
+    else if (keyLost) toOverlay('note', { message: "Groq key can't be read on this PC: paste it again in Settings" })
+    else if (clippedId === id && clipNoticeDay !== day) (clipNoticeDay = day, toOverlay('note', { message: 'Your mic is too loud: lower its level in Windows Sound settings' })) // clipped audio garbles whisper; no auto gain (it ate whispers)
+    else toOverlay('done')
+    try { pushState() } catch (e) { afterPaste(e) }
     if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle) // after the paste: never delays typing
   } catch (e) {
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
