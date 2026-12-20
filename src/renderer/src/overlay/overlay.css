@@ -8,10 +8,10 @@
   --soft: cubic-bezier(.22, 1, .36, 1); --ease: cubic-bezier(.2, .7, .2, 1);
 }
 /* pill colours per look and theme; Overlay.tsx sets data-look / data-theme on .stage */
-.stage { --pill: #252f35; --pill-ink: #f4f8f8; --pill-button: #4d5b62; --pill-wave: #f0a488; --pill-err: #ff9f93; } /* Copper Ink, light */
-.stage[data-theme="dark"] { --pill: #161d21; --pill-ink: #f5f8f8; --pill-button: #4d5b62; --pill-wave: #f2a78e; --pill-err: #ff9f93; }
-.stage[data-look="field"] { --pill: #23352d; --pill-ink: #f3faf5; --pill-button: #465e52; --pill-wave: #99d8b5; --pill-err: #ffa89c; } /* Field Notes, light */
-.stage[data-look="field"][data-theme="dark"] { --pill: #1a251f; --pill-ink: #ebf7ef; --pill-button: #486256; --pill-wave: #a5dbba; --pill-err: #ffa39a; }
+.stage { --pill: #2f3a41; --pill-ink: #f4f8f8; --pill-button: #4d5b62; --pill-wave: #f0a488; --pill-err: #ff9f93; } /* Copper Ink, light */
+.stage[data-theme="dark"] { --pill: #2f3a41; --pill-ink: #f5f8f8; --pill-button: #4d5b62; --pill-wave: #f2a78e; --pill-err: #ff9f93; }
+.stage[data-look="field"] { --pill: #2c4238; --pill-ink: #f3faf5; --pill-button: #465e52; --pill-wave: #99d8b5; --pill-err: #ffa89c; } /* Field Notes, light */
+.stage[data-look="field"][data-theme="dark"] { --pill: #2c4238; --pill-ink: #ebf7ef; --pill-button: #486256; --pill-wave: #a5dbba; --pill-err: #ffa39a; }
 
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; background: transparent; overflow: hidden; user-select: none; }
@@ -68,7 +68,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 }
 .pill.processing { height: var(--pill-l-busy); width: var(--busy-w); justify-content: center; gap: 6px; padding: calc((var(--busy-w) - var(--btn)) / 2) 0; }
 .pill.processing .finish { display: none; } /* only the tick hides: cancel stays reachable */
-.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24); } /* hairline so the dark pill shows on dark windows */
+.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 8px rgba(0, 0, 0, .45); } /* hairline so the dark pill shows on dark windows */
 .pill > * { position: relative; }
 
 .pbtn { position: relative; width: var(--btn); height: var(--btn); border-radius: 50%; transition: background .25s ease-out, opacity .25s ease-out; }
