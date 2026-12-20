@@ -58,7 +58,7 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "resources/icon.png",
+      "icon": "resources/icon.ico",
       "artifactName": "Murmur-Setup-${version}.${ext}"
     },
     "nsis": {

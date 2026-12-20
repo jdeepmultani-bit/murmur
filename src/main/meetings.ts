@@ -181,6 +181,17 @@ export function deleteAudio(id: string): void {
   deps.push()
 }
 
+/** Ticks or unticks one action item of a saved note. */
+export function setActionDone(id: string, index: number, done: boolean): void {
+  const m = validId(id) ? db.meetings.find((x) => x.id === id) : undefined
+  const a = m?.summary?.actions[index]
+  if (!m || !a || typeof done !== 'boolean') return
+  if (done) a.done = true
+  else delete a.done
+  saveMeeting(m)
+  deps.push()
+}
+
 /** Short answer about one meeting from its summary and the lines that best match the question. */
 export async function askMeeting(id: string, question: string, key: string): Promise<{ ok: boolean; answer?: string; error?: string }> {
   const m = db.meetings.find((x) => x.id === id)

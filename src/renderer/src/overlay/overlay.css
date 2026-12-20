@@ -1,108 +1,102 @@
-/* sizes: retune the whole overlay here */
+/* sizes: retune the whole overlay here (exact sizes from the Murmur 2.0 mocks) */
 :root {
-  --pill-w: 28px; --pill-l: 96px; --pill-l-busy: 60px; /* recording pill thickness / length; processing is shorter */
-  --idle-w: 6px; --idle-l: 36px; --done: 26px;
-  --btn: 20px; --bar: 2px; --bar-gap: 2px; --bar-max: 18px; --bar-min: .2;
+  --pill-w: 28px; --pill-l: 96px; --pill-l-busy: 52px; --busy-w: 16px; /* recording pill thickness / length; processing is a short thin capsule */
+  --idle-w: 6px; --idle-l: 36px; --done-a: 24px; --done-b: 18px;
+  --btn: 18px; --bar: 2px; --bar-gap: 2px; --bar-max: 17px; --bar-min: .2; /* 11 bars x 2 px + 10 gaps = the mock's 42 px wave */
   --tool-w: 24px; --mic-l: 40px; /* hover tools: mic capsule is as wide as the round notes button but taller */
   --hit-w: 14px; --hit-l: 44px; /* idle hover/drag zone, the only part of the window that takes the mouse while idle */
+  --soft: cubic-bezier(.22, 1, .36, 1); --ease: cubic-bezier(.2, .7, .2, 1);
 }
+/* pill colours per look and theme; Overlay.tsx sets data-look / data-theme on .stage */
+.stage { --pill: #252f35; --pill-ink: #f4f8f8; --pill-button: #4d5b62; --pill-wave: #f0a488; } /* Copper Ink, light */
+.stage[data-theme="dark"] { --pill: #161d21; --pill-ink: #f5f8f8; --pill-button: #4d5b62; --pill-wave: #f2a78e; }
+.stage[data-look="field"] { --pill: #23352d; --pill-ink: #f3faf5; --pill-button: #465e52; --pill-wave: #99d8b5; } /* Field Notes, light */
+.stage[data-look="field"][data-theme="dark"] { --pill: #1a251f; --pill-ink: #ebf7ef; --pill-button: #486256; --pill-wave: #a5dbba; }
+
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; background: transparent; overflow: hidden; user-select: none; }
-body { font: 500 13px/1.2 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; color: #f4f3f8; -webkit-font-smoothing: antialiased; }
-button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+body { font: 500 13px/1.2 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; color: #f4f8f8; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px; }
 
-:root { --soft: cubic-bezier(.22, 1, .36, 1); --ease: cubic-bezier(.2, .7, .2, 1); --spring: linear(0, .005, .019 1.8%, .079 3.9%, .476 13.5%, .663 19.1%, .738 22%, .8 25.1%, .852 28.4%, .894 32%, .928 36%, .953 40.5%, .972 45.6%, .985 51.6%, .997 67.3%, 1); }
-.stage { height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 3px; }
+.stage { height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 3px; color: var(--pill-ink); }
 
 /* status label to the left of the dock */
 .label, .tiplabel {
   padding: 6px 11px; font-size: 12px; border-radius: 999px; white-space: nowrap;
-  background: #111; border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
-  opacity: 0; transform: translateX(6px); transition: opacity .24s var(--soft), transform .28s var(--soft);
+  background: var(--pill); color: var(--pill-ink);
+  opacity: 0; transform: translateX(6px); transition: opacity .3s ease-out, transform .3s ease-out;
   pointer-events: none;
 }
 .label b, .tiplabel b { font-weight: 700; margin-left: 5px; }
 .label.on { opacity: 1; transform: none; }
 .label:not(.on) { display: none; }
 .label { white-space: normal; max-width: 220px; text-align: center; border-radius: 14px; line-height: 1.25; }
-.label.err { color: #fecaca; border-color: rgba(248, 113, 113, .35); }
+.label.err { box-shadow: inset 0 0 0 1px var(--pill-wave); }
 
 .dock { display: flex; align-items: center; justify-content: flex-end; min-width: var(--hit-w); min-height: var(--hit-l); }
 /* idle hover zone stays small so it does not cover scrollbars at the screen edge; it widens only once the tools or pill are shown */
 .dock:has(.tools), .dock:has(.pill) { min-width: 34px; min-height: 100px; }
 
 /* idle handle */
-.handle {
-  width: var(--idle-w); height: var(--idle-l); border-radius: 99px;
-  background: rgba(17, 17, 17, .6); border: 1px solid rgba(255, 255, 255, .62);
-  animation: in .3s var(--soft);
-}
-.handle.paused { border-color: rgba(255, 255, 255, .22); }
-.handle.notes { border-color: #f87171; }
-.handle.notes::after { content: ''; display: block; width: 3px; height: 3px; margin: 3px auto 0; border-radius: 50%; background: #f87171; animation: blink 1.6s ease-in-out infinite; }
-.mini.live .recdot { border-color: #f87171; }
-.mini.live .recdot::after { background: #f87171; animation: blink 1.6s ease-in-out infinite; }
-.handle.error { border-color: #f87171; }
+.handle { width: var(--idle-w); height: var(--idle-l); border-radius: 99px; background: var(--pill); opacity: .72; animation: in .3s ease-out; transition: opacity .3s ease-out; }
+.handle.paused { opacity: .32; }
+.handle.notes::after { content: ''; display: block; width: 3px; height: 3px; margin: 3px auto 0; border-radius: 50%; background: var(--pill-wave); animation: blink 2.4s ease-in-out infinite; }
+.mini.live .recdot { border-color: var(--pill-wave); }
+.mini.live .recdot::after { background: var(--pill-wave); animation: blink 2.4s ease-in-out infinite; }
+.handle.error { opacity: 1; box-shadow: 0 0 0 1px var(--pill-wave); }
 
-/* hover tools (mic + notes) */
+/* hover tools (mic + notes): same width, same full radius, the mic is taller */
 .tools { display: flex; flex-direction: column; align-items: center; gap: 6px; transform-origin: right center; }
-.tools > .tip { animation: morph .34s var(--soft) both; }
+.tools > .tip { animation: morph .34s ease-out both; }
 .tools > .tip + .tip { animation-delay: .06s; }
 .tip { position: relative; display: flex; align-items: center; justify-content: center; }
 .tiplabel { position: absolute; right: calc(100% + 10px); }
 .tip:hover .tiplabel { opacity: 1; transform: none; }
-.mic {
-  width: var(--tool-w); height: var(--mic-l); border-radius: 999px; color: #fff; background: #111;
-  border: 1px solid rgba(255, 255, 255, .16); transition: transform .16s var(--ease), background .16s var(--ease);
-}
-.mic:hover { background: #1c1c1c; transform: scale(1.03); }
-.mic:active { transform: scale(.97); }
-.mini { width: var(--tool-w); height: var(--tool-w); border-radius: 50%; background: #111; border: 1px solid rgba(255, 255, 255, .16); transition: transform .16s var(--ease), background .16s var(--ease); }
-.mini:hover { background: #1c1c1c; transform: scale(1.06); }
-.mini:active { transform: scale(.95); }
-.recdot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #fff; display: grid; place-items: center; }
-.recdot::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+.mic, .mini { width: var(--tool-w); border-radius: 999px; color: var(--pill-ink); background: var(--pill); transition: background .25s ease-out; }
+.mic { height: var(--mic-l); }
+.mini { height: var(--tool-w); }
+.mic:hover, .mini:hover { background: var(--pill-button); }
+.recdot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--pill-ink); display: grid; place-items: center; }
+.recdot::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--pill-ink); }
 
 /* recording pill */
 .pill {
-  position: relative; width: var(--pill-w); height: var(--pill-l); border-radius: 999px; padding: calc((var(--pill-w) - 2px - var(--btn)) / 2) 0; /* equal gap from every edge to X and tick */
+  position: relative; width: var(--pill-w); height: var(--pill-l); border-radius: 999px; padding: calc((var(--pill-w) - var(--btn)) / 2) 0; /* equal gap from every edge to X and tick */
   display: flex; flex-direction: column; align-items: center; justify-content: space-between; isolation: isolate;
-  animation: grow .3s var(--soft); transition: height .25s var(--soft), width .25s var(--soft);
+  animation: grow .3s ease-out; transition: height .3s ease-out, width .3s ease-out;
 }
-.pill.processing, .pill.done { height: var(--pill-l-busy); }
-/* the capsule body breathes with the voice; drawn on a layer so the buttons never distort */
-.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #0a0a0a; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 4px 12px rgba(0, 0, 0, .45); }
+.pill.processing { height: var(--pill-l-busy); width: var(--busy-w); justify-content: center; padding: 0; }
+.pill.processing .pbtn { display: none; }
+.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pill); }
 .pill > * { position: relative; }
 
-.pbtn { width: var(--btn); height: var(--btn); border-radius: 50%; transition: transform .16s var(--ease), background .16s var(--ease); }
-.pbtn:hover { transform: scale(1.06); }
-.pbtn:active { transform: scale(.95); }
-.cancel { background: #3a3a3d; color: #e7e7ea; }
-.cancel:hover { background: #48484c; }
-.finish { background: #fff; color: #0a0a0a; }
-.finish:disabled { opacity: .35; cursor: default; transform: none; }
+.pbtn { width: var(--btn); height: var(--btn); border-radius: 50%; transition: background .25s ease-out, opacity .25s ease-out; }
+.cancel { background: var(--pill-button); color: var(--pill-ink); }
+.cancel:hover { filter: brightness(1.15); }
+.finish { background: var(--pill-ink); color: var(--pill); }
+.finish:hover { opacity: .88; }
+.finish:disabled { opacity: .35; cursor: default; }
 
 .wave { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--bar-gap); width: 100%; }
 /* --s (0-1.1) is written per bar by the overlay each frame; transform only, so it stays on the compositor */
-.wave span { display: block; height: var(--bar); width: var(--bar-max); border-radius: 2px; background: #fff; will-change: transform; --s: var(--bar-min); transform: scaleX(var(--s)); }
-.wave.quiet span { opacity: .75; }
-.spin { width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(from 90deg, transparent 0%, transparent 25%, #fff 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px)); animation: rot 1s linear infinite; }
-@keyframes rot { to { transform: rotate(360deg); } }
-.doneTick { width: var(--btn); height: var(--btn); border-radius: 50%; display: grid; place-items: center; color: #0a0a0a; background: #fff; animation: in .18s var(--ease); }
+.wave span { display: block; height: var(--bar); width: var(--bar-max); border-radius: 2px; background: var(--pill-wave); will-change: transform; --s: var(--bar-min); transform: scaleX(var(--s)); }
+.wave.quiet span { opacity: .7; }
+.wave:has(.track) { flex: none; width: auto; }
+.track { width: 2px; height: 24px; border-radius: 2px; background: var(--pill-button); overflow: hidden; }
+.track i { display: block; width: 100%; height: 10px; border-radius: inherit; background: var(--pill-wave); animation: slide 2.4s ease-in-out infinite alternate; }
+@keyframes slide { to { transform: translateY(14px); } }
 
-@keyframes in { from { opacity: 0; transform: translateX(3px) scale(.97); } }
-@keyframes morph { from { opacity: 0; transform: translateX(8px) scale(.86); } }
-@keyframes grow { from { opacity: 0; transform: scale(.85); } }
+@keyframes in { from { opacity: 0; } }
+@keyframes morph { from { opacity: 0; transform: translateX(8px); } }
+@keyframes grow { from { opacity: 0; transform: scale(.92); } }
 @keyframes blink { 50% { opacity: .25; } }
-@keyframes dot { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .doneOnly { animation: tickOut 1ms 850ms forwards !important; } }
 
-/* done: just the tick in a small black ring, no pill */
-.doneOnly { width: var(--done); height: var(--done); border-radius: 50%; display: grid; place-items: center; background: #0a0a0a; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 4px 12px rgba(0, 0, 0, .45); color: #0a0a0a; animation: tickIn .22s cubic-bezier(.22, 1, .36, 1), tickOut .15s ease-in .3s forwards; }
-.doneOnly svg { width: var(--btn); height: var(--btn); padding: 4px; border-radius: 50%; background: #fff; box-sizing: border-box; }
-@keyframes tickIn { from { opacity: 0; transform: scale(.85); } }
-@keyframes tickOut { to { opacity: 0; transform: scale(.92); } }
+/* done: just the tick in a small capsule; holds about 850 ms, then fades (Overlay.tsx returns to idle after 1.8 s) */
+.doneOnly { width: var(--done-b); height: var(--done-a); border-radius: 999px; display: grid; place-items: center; background: var(--pill); color: var(--pill-ink); animation: in .2s ease-out, tickOut .95s ease-out .85s forwards; }
+.doneOnly svg { width: 11px; height: 11px; }
+@keyframes tickOut { to { opacity: 0; } }
 
 /* ---- dock edges: left mirrors right; top/bottom lay the bar out horizontally */
 .dock { cursor: default; touch-action: none; }
@@ -119,7 +113,11 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .dock-top .mic, .dock-bottom .mic { width: var(--mic-l); height: var(--tool-w); }
 .dock-top .tiplabel { right: auto; top: calc(100% + 8px); }
 .dock-bottom .tiplabel { right: auto; bottom: calc(100% + 8px); }
-.dock-top .pill, .dock-bottom .pill { width: var(--pill-l); height: var(--pill-w); flex-direction: row; padding: 0 calc((var(--pill-w) - 2px - var(--btn)) / 2); }
-.dock-top .pill.processing, .dock-bottom .pill.processing { width: var(--pill-l-busy); height: var(--pill-w); }
+.dock-top .pill, .dock-bottom .pill { width: var(--pill-l); height: var(--pill-w); flex-direction: row; padding: 0 calc((var(--pill-w) - var(--btn)) / 2); }
+.dock-top .pill.processing, .dock-bottom .pill.processing { width: var(--pill-l-busy); height: var(--busy-w); padding: 0; }
 .dock-top .wave, .dock-bottom .wave { flex-direction: row; height: 100%; width: auto; }
 .dock-top .wave span, .dock-bottom .wave span { width: var(--bar); height: var(--bar-max); transform: scaleY(var(--s)); }
+.dock-top .track, .dock-bottom .track { width: 24px; height: 2px; }
+.dock-top .track i, .dock-bottom .track i { width: 10px; height: 100%; animation-name: slideX; }
+@keyframes slideX { to { transform: translateX(14px); } }
+.dock-top .doneOnly, .dock-bottom .doneOnly { width: var(--done-a); height: var(--done-b); }

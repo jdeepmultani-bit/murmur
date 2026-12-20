@@ -18,6 +18,9 @@ export function Overlay() {
   const [handsfreeKeys, setHandsfreeKeys] = useState<string[]>([])
   const [notesKeys, setNotesKeys] = useState<string[]>(['Ctrl', 'Alt', 'N'])
   const [dock, setDock] = useState('right')
+  const [look, setLook] = useState('copper')
+  const [theme, setTheme] = useState('system')
+  const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const drag = useRef<{ x: number; y: number; on: boolean } | null>(null)
   const swallowClick = useRef(false)
   const [paused, setPaused] = useState(false)
@@ -26,6 +29,12 @@ export function Overlay() {
   const nrec = useRef(new NotesRecorder())
   const [notes, setNotes] = useState(false)
   const session = useRef({ id: 0, sounds: true })
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const f = () => setDark(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
   const timers = useRef<number[]>([])
 
   const bands = useRef<number[]>([0, 0, 0, 0, 0, 0])
@@ -74,6 +83,8 @@ export function Overlay() {
             setHandsfreeKeys(m.handsfreeKeys ?? [])
             setNotesKeys(m.notesKeys ?? [])
             setDock(m.dock ?? 'right')
+            setLook(m.look ?? 'copper') // sent from settings once the look setting exists
+            setTheme(m.theme ?? 'system')
             drag.current = null // a drag that ended while the window moved never saw its pointer-up; do not leave the window capturing clicks
             swallowClick.current = false
             setPaused(m.paused)
@@ -148,7 +159,7 @@ export function Overlay() {
             setPhase('processing')
             break
           case 'done':
-            flash('done', '', 450) // tick pops in, holds, fades (CSS) and the line returns
+            flash('done', '', 1800) // tick pops in, holds about 850 ms, fades (CSS) and the line returns
             break
           case 'empty':
             flash('empty', "Didn't catch that", 1600)
@@ -181,7 +192,7 @@ export function Overlay() {
   const showLabel = !!note // transient status only; hover labels live on each button
 
   return (
-    <div className={`stage dock-${dock}`}>
+    <div className={`stage dock-${dock}`} data-look={look} data-theme={theme === 'system' ? (dark ? 'dark' : 'light') : theme}>
       <div className={`label ${showLabel ? 'on' : ''} ${phase === 'error' ? 'err' : ''}`} role="status" aria-live="polite">
         {note}
       </div>
@@ -210,16 +221,16 @@ export function Overlay() {
       >
         {phase === 'done' ? (
           <div className="doneOnly" aria-label="Inserted">
-            <Icon name="check" size={12} stroke={3} />
+            <Icon name="check" size={11} stroke={2.2} />
           </div>
         ) : active ? (
           <div className={`pill ${phase}`}>
             <button className="pbtn cancel" aria-label="Cancel dictation" onPointerDown={(e) => e.stopPropagation()} onClick={() => void api.invoke('dictate:cancel')}>
-              <Icon name="x" size={11} stroke={2.6} />
+              <Icon name="x" size={10} stroke={2} />
             </button>
             <div ref={wave} className={`wave ${quiet ? 'quiet' : ''}`}>
               {phase === 'processing' ? (
-                <div className="spin" />
+                <div className="track"><i /></div>
               ) : (
                 BARS.map((i) => <span key={i} />)
               )}
@@ -232,7 +243,7 @@ export function Overlay() {
               style={phase === 'listening' ? undefined : { visibility: 'hidden' }}
               onClick={() => void api.invoke('dictate:stop')}
             >
-              <Icon name="check" size={11} stroke={3} />
+              <Icon name="check" size={10} stroke={2.2} />
             </button>
           </div>
         ) : hover ? (
