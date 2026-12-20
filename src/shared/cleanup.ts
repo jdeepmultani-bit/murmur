@@ -89,6 +89,7 @@ const NUM_RE = /^[£$€]?\d[\d,.]*(?:st|nd|rd|th|k|m|%|am|pm)?$/i
 const DAYS_SET = new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'january', 'february', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december'])
 const LOWER_OK = new Set(['a', 'an', 'the', 'my', 'his', 'her', 'our', 'their', 'your', 'some', 'to', 'for', 'with', 'in', 'on', 'at', 'of', 'and', 'or', 'but', 'two', 'three', 'one', 'this', 'that'])
 export function corrections(t: string, c?: { n: number }): string {
+  t = slotFix(restartCues(t), c)
   let m: RegExpExecArray | null
   for (let guard = 0; (m = SCRATCH.exec(t)) && guard < 50; guard++) {
     if (c) c.n++
@@ -109,10 +110,12 @@ export function corrections(t: string, c?: { n: number }): string {
     const head = before.slice(0, cut)
     const words = before.slice(cut).trim().split(/\s+/).filter(Boolean)
     if (repl.length && words.length) {
-      // anchor on the first replacement word ("to John, no wait, to Sarah"); otherwise swap the last word
+      // anchor on the first replacement word ("to John, no wait, to Sarah"); otherwise swap the last word, or for a restated clause drop back to the last comma
       const a = norm(repl[0])
       let i = words.length - 1
       while (i >= 0 && norm(words[i]) !== a) i--
+      const comma = repl.findIndex((w) => /,$/.test(w)) // "actually Tuesday, and I bought milk" restates one word, not a clause
+      if (i < 0 && (comma < 0 ? repl.length : comma + 1) >= 3) i = words.findLastIndex((w) => /[,;:]$/.test(w)) + 1
       words.splice(i >= 0 ? i : words.length - 1)
     }
     const sentence = [...words, ...repl].join(' ')
@@ -181,6 +184,61 @@ export function corrections(t: string, c?: { n: number }): string {
   return restated(itWas(t, c), c).replace(/(?<!\b(?:what|that|this|if|you|do|did|does|exactly|know))(?<=[\p{L}\p{N}]) +\bI mean\b(?=\s*,)/giu, () => (c && c.n++, '')) // "to the dog I mean, and" -> "to the dog, and"
 }
 
+// "we should, uh, no. What I mean is we should..." / "..., let me rephrase, ..." / "..., correction, ...": read as "no wait" (FIX anchors or drops the clause).
+// "what I mean is" only after "no"/"sorry" ("Well what I mean is...", "I know what I mean" are plain speech); the others only after a comma.
+const restartCues = (t: string): string =>
+  t
+    .replace(/[\s,]*\b(?:no|sorry)[.,!]?\s+what I mean is\b[\s,:]*/gi, ', no wait, ')
+    .replace(/,\s*(?:let me rephrase(?: that)?|correction)\s*[,:.]\s*/gi, ', no wait, ')
+
+// Same-slot corrections: "on Monday, actually no, Tuesday" -> "on Tuesday"; "on Tuesday, scratch that, send it Wednesday morning" -> "on Wednesday morning".
+// The replacement (up to the next comma) minus words restating the sentence start must begin with a day, time, number or name,
+// and the sentence must already hold one of the same kind: that one is swapped in place. Anything else is left to the rules below.
+const SLOT_CUE = /[\s,]*\b(?:no,? wait|wait,? no|actually,? no|no,? I mean|sorry,? I meant?|I mean|or rather|scratch that|strike that|delete that|oh,? sorry|no,? sorry|sorry|(?:actually,? )?make that|(?<=,\s*)no(?=\s))\b[\s,.;:!?]*/gi
+const TIME_RE = /^\d{1,2}(?:[:.]\d{2})?(?:am|pm)?$|^(?:noon|midday|midnight)$/i
+const SLOT_TAIL = new Set(['morning', 'afternoon', 'evening', 'night', 'lunchtime', 'am', 'pm', "o'clock", 'pounds', 'dollars', 'euros', 'percent'])
+function slotKind(w: string, mid: boolean): string {
+  const x = w.replace(/[,.;:!?]+$/, '')
+  if (DAYS_SET.has(x.toLowerCase()) || /^(?:today|tomorrow|tonight)$/i.test(x)) return 'day'
+  if (NUM_RE.test(x) || TIME_RE.test(x)) return 'num'
+  return mid && /^\p{Lu}\p{Ll}+$/u.test(x) && !COMMON_WORDS.has(x.toLowerCase()) ? 'name' : ''
+}
+function slotFix(t: string, c?: { n: number }): string {
+  let pos = 0
+  for (let guard = 0; guard < 50; guard++) {
+    SLOT_CUE.lastIndex = pos
+    const m = SLOT_CUE.exec(t)
+    if (!m) break
+    pos = m.index + m[0].length
+    const before = t.slice(0, m.index)
+    const after = t.slice(pos)
+    const stop = /[,.](?!\d)|[!?\n]/.exec(after) // "£2,449" and "9.30am" are one word
+    const repl = (stop ? after.slice(0, stop.index) : after).trim().split(/\s+/).filter(Boolean)
+    const cut = lastSentenceEnd(before) + 1
+    const midSentence = !/[.!?]\s*$/.test(before)
+    const words = before.slice(cut).trim().replace(/[.!?]+$/, '').split(/\s+/).filter(Boolean)
+    const lead = /^(?:actually|rather)$/i.test(repl[0] ?? '') ? 1 : 0 // "no wait, actually Tuesday"
+    let k = 0
+    while (lead + k < repl.length - 1 && k < words.length && norm(repl[lead + k]) === norm(words[k])) k++ // "send it" restates the start
+    const rep = repl.slice(lead + k)
+    const kind = rep.length ? slotKind(rep[0], true) : ''
+    const tail = rep.slice(1)
+    const j = kind ? words.findLastIndex((w, i) => slotKind(w, i > 0) === kind) : -1
+    const aligned = j >= 0 && tail.length > 0 && tail.every((w, i) => norm(w) === norm(words[j + 1 + i] ?? ''))
+    // "to £1,999, no £2,449 per year or ...": mid-sentence, a number or day ending the clause is replaced and the rest carries on
+    if (!midSentence && stop && /,/.test(stop[0])) continue // "I emailed Priya. Sorry, Sam, I forgot.": a new sentence must be the whole correction
+    const carry = !aligned && midSentence && kind !== 'name' && j === words.length - 1
+    if (j < 0 || (!carry && (rep.length > 3 || (kind === 'name' && rep.length > 1) || (!aligned && !tail.every((w) => SLOT_TAIL.has(w.toLowerCase())))))) continue
+    if (c) c.n++
+    const punct = /[,;:]*$/.exec(words[j + (aligned ? tail.length : 0)])![0]
+    words.splice(j, aligned ? rep.length : 1, ...rep.slice(0, -1), rep[rep.length - 1] + (carry ? '' : punct))
+    const head = before.slice(0, cut)
+    t = head + (head && !/\s$/.test(head) ? ' ' : '') + words.join(' ') + (stop ? after.slice(stop.index) : '')
+    pos = head.length
+  }
+  return t
+}
+
 // "...from the supermarket. No, actually, it was a store in Sainsbury's." / "It wasn't a shop, it was a supermarket."
 // The place or thing after the last preposition of the sentence before is swapped for what "it was". Needs a correction cue or a
 // "wasn't X, it was" contrast, so plain sentences like "It was great." are left alone.
@@ -241,6 +299,16 @@ const FILLER = /(?:,\s*)?(?<![\p{L}'’-])(?:u+m+|u+h+m*|e+r+m+|e+r|a+h+|h+m+|m{
 const SOFT_FILLER = /,\s*(?:you know|like|I mean|sort of|kind of)\s*,/gi
 const STUTTER = /(?<![\p{L}'’])([\p{L}'’]+)(?:\s+\1)+(?![\p{L}'’])/giu
 const KEEP_REPEAT = new Set(['that', 'had', 'is', 'very', 'really', 'so', 'no', 'bye', 'ha', 'yes', 'yeah', 'well', 'now', 'go', 'there'])
+// Spoken padding that is never content: ", like," / ", you know," between commas, a leading "basically", a doubled "kind of kind of".
+// Always on (offline must read clean); "I like bread", "it looks like", "you know what I mean?" are not between commas and stay.
+export function speechFillers(t: string, c?: { n: number }): string {
+  const hit = (r: string) => (c && c.n++, r)
+  return t
+    .replace(/,\s*(?:like|you know|basically|literally)\s*,/gi, () => hit(','))
+    .replace(/(^|[.!?]\s+|\bso\s+)(?:basically,?|like,)\s+/gi, (_, a: string) => hit(a))
+    .replace(/(?<![\p{L}'’])(kind of|sort of|you know|I mean|I think)(?:[\s,]+\1)+(?![\p{L}'’])/giu, (_, w: string) => hit(w))
+}
+
 export function fillers(t: string, c?: { n: number }, rewrite = true): string {
   const hit = (r: string) => (c && c.n++, r)
   t = t.replace(FILLER, (m, off: number, all: string) => hit(/^,.*,$/s.test(m) && /\b(?:hi|hello|hey|dear)\s+[\p{L}'’-]+$/iu.test(all.slice(0, off)) ? ',' : '')) // "Hi Sarah, um, thanks" keeps the greeting comma
@@ -252,6 +320,45 @@ export function dictionary(t: string, replacements: Replacement[], vocabulary: s
   for (const r of replacements) if (r.from.trim()) t = t.replace(phraseRe(r.from), (m) => (c && m !== r.to && c.n++, r.to))
   for (const v of vocabulary) if (v.trim()) t = t.replace(phraseRe(v), (m, off: number, all: string) => (inLink(all, off, off + m.length) ? m : (c && m !== v.trim() && c.n++, v.trim())))
   return t
+}
+
+// Built-in casing of common tech terms, whole words only, never inside a URL or path. Runs before the user's dictionary, so their entries win.
+// a space is allowed only where whisper splits the word ("git hub", "chat GPT"); never "I phone" or "open AI"
+const TECH = ['git ?hub', 'API', 'npm', 'JSON', 'URL', 'iPhone', 'mac ?OS', 'YouTube', 'chat ?GPT', 'OpenAI', 'java ?script', 'type ?script', 'wi[ -]?fi', 'PDF', 'CSV', 'SQL', 'HTML', 'CSS', 'USB', 'AI']
+const TECH_TO = ['GitHub', 'API', 'npm', 'JSON', 'URL', 'iPhone', 'macOS', 'YouTube', 'ChatGPT', 'OpenAI', 'JavaScript', 'TypeScript', 'Wi-Fi', 'PDF', 'CSV', 'SQL', 'HTML', 'CSS', 'USB', 'AI']
+const TECH_RE = TECH.map((p, i) => [new RegExp(`${B}${p}${E}`, 'giu'), TECH_TO[i]] as const)
+// ".env" only next to file/key/install/run words
+const DOT_ENV = /(?<![\p{L}\p{N}.])(?:\.|dot\s+)(?:emv|env|nv|enve)(?![\p{L}\p{N}])(?:(?=[^.!?\n]{0,30}\b(?:file|files|install|key|keys|run|variables?|config|secrets?)\b)|(?<=\b(?:file|install|key|keys|run|edit|open|the|your|my|in)\s+\S+))/giu
+export function techTerms(t: string, c?: { n: number }): string {
+  for (const [re, to] of TECH_RE) t = t.replace(re, (m: string, off: number, all: string) => (m === to || inLink(all, off, off + m.length) ? m : (c && c.n++, to)))
+  t = t.replace(/\b(?:nmp|mpm)(?=\s+(?:install|i|run|start|test|update|ci)\b)/gi, () => (c && c.n++, 'npm'))
+  return t.replace(DOT_ENV, (m) => (m === '.env' ? m : (c && c.n++, '.env')))
+}
+
+// "j.test at gmail.com" -> "j.test@gmail.com", "gmail dot com" -> "gmail.com", "adorasty.co.uk slash pricing" -> "adorasty.co.uk/pricing".
+// "at" only joins a real address shape: a known mail host, or a local part with a dot, digit or underscore. "returned to 429" -> "returned a 429".
+const TLD = '(?:com|co\\.uk|co|uk|org|net|io|ai|dev|app|me|ie|eu)'
+export function spokenAddresses(t: string): string {
+  return t
+    .replace(new RegExp(`\\b([a-z0-9-]+) dot (${TLD})\\b`, 'gi'), (m, a: string, b: string) => (COMMON_WORDS.has(a.toLowerCase()) ? m : `${a}.${b}`)) // not "the dot com era"
+    .replace(new RegExp(`(?<![\\w.@])([a-z0-9._+-]+) at ([a-z0-9-]+\\.${TLD}(?:\\.[a-z]{2})?)\\b`, 'gi'), (m, local: string, host: string) =>
+      /[._\d]/.test(local) || (!COMMON_WORDS.has(local.toLowerCase()) && /^(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton(?:mail)?|me)\./i.test(host)) ? `${local}@${host}` : m)
+    .replace(new RegExp(`\\b([a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.${TLD}(?:/[\\w-]+)*) slash ([\\w-]+)`, 'gi'), '$1/$2')
+    .replace(/(\b(?:api|server|request|endpoint|call|it)\b[^.!?\n]{0,30}?\b(?:returned|returns|threw|throws)) to (?=[1-5]\d\d\b)/gi, '$1 a ')
+}
+
+// Without AI, a very long run with no sentence end (> 40 words) gets a full stop before a strong restart cue only. Nothing else is guessed.
+export function splitLongRuns(t: string): string {
+  return t.replace(/[^.!?\n]+/g, (run) => {
+    if ((run.match(/\S+/g) ?? []).length <= 40) return run
+    let since = 0
+    return run.replace(/(\S+)(\s+)|\S+$/g, (m, w: string, sp: string, off: number) => {
+      since++
+      const next = run.slice(off + m.length)
+      if (w && since >= 8 && /^(?:and then I|so yeah|but then)\b/i.test(next)) return (since = 0, w.replace(/[,;:]+$/, '') + '.' + sp)
+      return m
+    })
+  })
 }
 
 // Near-miss spellings of known terms ("cypher" -> "Cipher", "jay deep" -> "Jaideep", "add rosity" -> "Adrosity"). Very conservative:
@@ -382,7 +489,7 @@ export function tidy(t: string, english: boolean): string {
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
-    .replace(/ +([,.;:!?)])/g, '$1')
+    .replace(/ +([,;:!?)]|\.(?![\p{L}\p{N}]))/gu, '$1') // " .env" / " .gitignore" keep their space
     .replace(/\( +/g, '(')
     .replace(/,+/g, ',')
     .replace(/[,;:]+([.!?])/g, '$1')
@@ -448,7 +555,8 @@ export function cleanupWithStats(raw: string, o: CleanupOptions): { text: string
   if (exact) return { text: exact.text, stats: { ...stats, snippets: 1 } }
 
   const c = { cmd: { n: 0 }, cor: { n: 0 }, fil: { n: 0 }, dic: { n: 0 }, rul: { n: 0 } }
-  if (english) t = fillers(corrections(spokenCommands(t, c.cmd), c.cor), c.fil, !!o.rewrite)
+  if (english) t = speechFillers(fillers(corrections(spokenCommands(t, c.cmd), c.cor), c.fil, !!o.rewrite), c.fil)
+  if (english) t = techTerms(spokenAddresses(t), c.dic)
   t = dictionary(t, o.replacements, o.vocabulary, c.dic)
   if (english) t = fuzzyDictionary(t, [...o.vocabulary, o.name ?? ''], c.dic)
   if (english && o.british && o.rewrite) {
@@ -461,7 +569,7 @@ export function cleanupWithStats(raw: string, o: CleanupOptions): { text: string
   const held: string[] = []
   for (const s of o.snippets)
     if (s.trigger.trim()) t = t.replace(phraseRe(s.trigger), () => (stats.snippets++, `${held.push(s.text) - 1}`))
-  t = applyStyle(tidy(t, english), o.style, english, o.vocabulary)
+  t = applyStyle(tidy(english ? splitLongRuns(t) : t, english), o.style, english, o.vocabulary)
   if (english && o.email) t = emailLayout(t, o.name)
   if (english && o.lists) t = autoList(t)
   Object.assign(stats, { commands: c.cmd.n, correctionsApplied: c.cor.n, fillersRemoved: c.fil.n, dictionaryFixes: c.dic.n, customRules: c.rul.n })

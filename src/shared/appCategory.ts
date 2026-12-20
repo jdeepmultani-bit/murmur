@@ -16,10 +16,13 @@ const WEB: [AppCategory, RegExp][] = [
 // Chat apps: lists stay as plain sentences there (setting "auto, except chats")
 const CHAT = /whatsapp|telegram|discord|signal|messenger|instagram|wechat|line\b|viber|imessage|snapchat|slack|teams|mattermost|skype/
 
+// Browsers end the window title with their own name ("… - Gmail - Brave"); Edge may add a profile and a zero-width space
+const BROWSER_SUFFIX = /(?:\s+(?:and \d+ more pages?|[-–—]\s+(?:personal|work|profile \d+)))*\s+[-–—]\s+(?:google chrome|brave|microsoft\W*edge|mozilla firefox|firefox|opera|vivaldi|arc|zen browser|zen|librewolf|waterfox)\s*$/u
+
 export function categoryOf(exe: string, title = ''): AppCategory {
   const e = exe.toLowerCase()
   if (BROWSER.test(e)) {
-    const t = title.toLowerCase()
+    const t = title.toLowerCase().replace(BROWSER_SUFFIX, '')
     return WEB.find(([, rx]) => rx.test(t))?.[0] ?? 'other'
   }
   return RULES.find(([, rx]) => rx.test(e))?.[0] ?? 'other'
@@ -32,4 +35,4 @@ export const hasSubjectBox = (exe: string, title = ''): boolean =>
   subjectEmpty(exe, title) && (BROWSER.test(exe.toLowerCase()) ? /\bgmail\b|\boutlook\b/i.test(title) : /^(?:outlook|olk)\.exe$/i.test(exe))
 
 // Compose windows still showing their placeholder title have an empty subject; any other title (RE:, FW:, a real subject) means "present or unknown"
-export const subjectEmpty = (exe: string, title = ''): boolean => categoryOf(exe, title) === 'email' && /^(?:new message|new mail|untitled - message|\(no subject\)|write: \(no subject\))/i.test(title.trim())
+export const subjectEmpty = (exe: string, title = ''): boolean => categoryOf(exe, title) === 'email' && /^(?:new message|new mail|compose mail|untitled - message|\(no subject\)|write: \(no subject\))/i.test(title.trim())
