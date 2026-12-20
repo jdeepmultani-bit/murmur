@@ -1,4 +1,4 @@
-// Microphone capture (dictation) and mic + system-audio capture (meeting notes). The mic is opened only for the duration of one dictation, then fully released.
+// Microphone capture (dictation) and mic + system-audio capture (meeting notes). The dictation mic stays open briefly after use (see Mic below), then is fully released.
 import { silenceCut } from '../../../shared/silence'
 import { SPEECH_FLOOR } from '../../../shared/phantom'
 
@@ -21,23 +21,113 @@ function encodeWav(chunks: Float32Array[]): Uint8Array {
   return new Uint8Array(out.buffer)
 }
 
+const rms = (x: Float32Array): number => {
+  let s = 0
+  for (const v of x) s += v * v
+  return x.length ? Math.sqrt(s / x.length) : 0
+}
+
 /** A block is a pause when it is below a fifth of the segment's loudest block (never below SPEECH_FLOOR, so mic hiss does not count as speech). */
 export const pauseBelow = (segPeak: number): number => Math.max(SPEECH_FLOOR, 0.2 * segPeak)
 
-/** Samples (16 kHz) to mute: the start tick reaches the mic after the output latency (0.2 s when unknown) and lasts ~90 ms; null when the tick is off. */
+/** Samples (16 kHz) where the start tick can reach the mic: after the running context's output latency (0.05 s when unknown), ~90 ms long plus up to a block of capture lag; null when the tick is off.
+ *  Read once audio flows: outputLatency is 0 at construct, and the old 0.2 s guess muted 150-340 ms in, right where a quick "Yes" starts. */
 export function tickWindow(outputLatency: number | undefined, tickOn: boolean): [number, number] | null {
   if (!tickOn) return null
-  const lat = Math.min(0.26, outputLatency || 0.2)
-  return [Math.round(Math.max(0, lat - 0.05) * 16000), Math.round((lat + 0.14) * 16000)]
+  const lat = Math.min(0.26, outputLatency || 0.05)
+  return [Math.round(Math.max(0, lat - 0.02) * 16000), Math.round((lat + 0.2) * 16000)]
+}
+/** The tick is quiet (gain 0.1 through the speakers): audio in its window this loud is speech and is kept. */
+export const TICK_MAX = 0.02
+
+/** Recorder events for main's timing log (set from the overlay entry; the recorder itself never talks IPC). liveAt = Date.now() of the first kept sample. */
+export const recorderHooks = { onset: (_liveAt: number, _preMs: number, _warm: boolean) => {} }
+
+// ---- warm mic (pre-roll)
+// Opening the mic takes 60-200 ms (measured), so a quick "Yes please" lost its first word. The mic is therefore opened on the first tap of the
+// double-tap and kept open after a dictation, holding only the last ~320 ms (never recorded or sent unless a dictation starts), which becomes
+// the dictation's pre-roll. It is closed 3 s after a lone tap and 60 s after a dictation: Windows shows the mic-in-use icon while it is open,
+// so it must not stay open longer than a burst of back-to-back dictations needs. Cancel closes it at once.
+const PRE_BLOCKS = 5 // 5 x 64 ms
+export const KEEP_MS = 60_000
+export const PRIME_MS = 3_000
+interface Mic { stream: MediaStream; ctx: AudioContext; src: MediaStreamAudioSourceNode; deviceId: string; ring: Float32Array[]; onBlock: ((x: Float32Array) => void) | null; timer?: ReturnType<typeof setTimeout>; until: number }
+let mic: Mic | null = null
+let opening: { deviceId: string; p: Promise<Mic> } | null = null
+const live = (m: Mic) => m.ctx.state !== 'closed' && m.stream.getAudioTracks().some((t) => t.readyState === 'live')
+
+async function openMic(deviceId: string): Promise<Mic> {
+  if (mic && mic.deviceId === deviceId && live(mic)) return mic
+  if (opening?.deviceId === deviceId) return opening.p
+  closeMic()
+  const p = (async () => {
+    const constraints = (id?: string): MediaStreamConstraints => ({
+      audio: { deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } // raw mic: browser suppression eats whispers
+    })
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints(deviceId || undefined))
+    } catch (e) {
+      if (!deviceId) throw e
+      stream = await navigator.mediaDevices.getUserMedia(constraints()) // chosen mic unplugged: fall back to default
+    }
+    const ctx = new AudioContext({ sampleRate: 16000 }) // Chromium resamples the mic to 16 kHz for whisper.cpp
+    void ctx.resume() // a context born without a user gesture can start suspended and record nothing
+    const src = ctx.createMediaStreamSource(stream)
+    // shortcut: ScriptProcessor is deprecated but needs no worklet file; swap to AudioWorklet if Chromium removes it
+    const node = ctx.createScriptProcessor(1024, 1, 1) // 64 ms blocks: little audio left in flight at key release
+    const m: Mic = { stream, ctx, src, deviceId, ring: [], onBlock: null, until: 0 }
+    node.onaudioprocess = (e) => {
+      const x = new Float32Array(e.inputBuffer.getChannelData(0))
+      if (m.onBlock) return m.onBlock(x)
+      m.ring.push(x)
+      if (m.ring.length > PRE_BLOCKS) m.ring.shift()
+    }
+    const mute = ctx.createGain()
+    mute.gain.value = 0
+    src.connect(node)
+    node.connect(mute).connect(ctx.destination)
+    return m
+  })()
+  opening = { deviceId, p }
+  try {
+    const m = await p
+    if (opening?.p !== p) throw (m.stream.getTracks().forEach((t) => t.stop()), void m.ctx.close(), new Superseded()) // closed while opening: no mic nobody owns
+    mic = m
+    return m
+  } finally {
+    if (opening?.p === p) opening = null
+  }
+}
+/** Keeps the idle mic open for ms more (a prime never shortens an earlier, longer keep). */
+function park(m: Mic, ms: number, extend = false): void {
+  const until = Date.now() + ms
+  if (extend && m.until >= until) return
+  m.until = until
+  clearTimeout(m.timer)
+  m.timer = setTimeout(() => mic === m && closeMic(), ms)
+}
+/** Releases the mic now (cancel, notes starting, keep time over). */
+export function closeMic(): void {
+  opening = null
+  if (!mic) return
+  clearTimeout(mic.timer)
+  mic.onBlock = null
+  closeStream(mic.stream)
+  void mic.ctx.close()
+  mic = null
+}
+/** First tap of a double-tap (or a hold combo going down): open the mic so the dictation that likely follows starts with audio already flowing. */
+export function primeMic(deviceId: string): void {
+  void openMic(deviceId).then((m) => !m.onBlock && park(m, PRIME_MS, true)).catch(() => {}) // errors are reported by the real start
 }
 
 /** Stop waits for at least 3 blocks (~190 ms, also flushes the processor's pending block) and ends at 2 quiet blocks or 6 blocks at most. */
 export const tailDone = (n: number, quiet: number): boolean => n >= 6 || (n >= 3 && quiet >= 2)
 
 export class Recorder {
-  private stream: MediaStream | null = null
-  private ctx: AudioContext | null = null
-  private node: ScriptProcessorNode | null = null
+  private mic: Mic | null = null
+  private analyser: AnalyserNode | null = null
   private chunks: Float32Array[] = []
   private startedAt = 0
   private raf = 0
@@ -51,6 +141,8 @@ export class Recorder {
   private onTail: ((r: number) => void) | null = null
   private pos = 0 // samples seen since the mic went live
   private mute: [number, number] | null = null // start tick window, zeroed (not dropped) so speech before it is kept
+  private tickOn = false
+  private liveAt = 0
 
   /** atCap: no pause came (noisy room), so cut at the quietest moment of 20-28 s instead of mid-word at the buffer end. */
   private cut(atCap = false): void {
@@ -78,41 +170,32 @@ export class Recorder {
   async start(deviceId: string, onBands: (bands: number[], rms: number) => void, onSegment: (wav: Uint8Array) => void = () => {}, startSound = false): Promise<void> {
     this.onSegment = onSegment
     const g = ++this.gen
-    const constraints = (id?: string): MediaStreamConstraints => ({
-      audio: { deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } // raw mic: browser suppression eats whispers
-    })
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia(constraints(deviceId || undefined))
-    } catch (e) {
-      if (!deviceId || g !== this.gen) throw e
-      stream = await navigator.mediaDevices.getUserMedia(constraints()) // chosen mic unplugged: fall back to default
-    }
-    // never leave a mic open that nobody owns (no hidden recording)
-    if (g !== this.gen) throw (closeStream(stream), new Superseded())
-    this.stream = stream
-    this.ctx = new AudioContext({ sampleRate: 16000 }) // Chromium resamples the mic to 16 kHz for whisper.cpp
-    void this.ctx.resume() // a context born without a user gesture can start suspended and record nothing
-    const analyser = this.ctx.createAnalyser()
-    analyser.fftSize = 512
-    analyser.smoothingTimeConstant = 0.55
-    const src = this.ctx.createMediaStreamSource(this.stream)
-    src.connect(analyser)
-    // shortcut: ScriptProcessor is deprecated but needs no worklet file; swap to AudioWorklet if Chromium removes it
-    this.node = this.ctx.createScriptProcessor(1024, 1, 1) // 64 ms blocks: little audio left in flight at key release
-    this.chunks = []
+    const warm = !!mic && mic.deviceId === deviceId && live(mic)
+    const m = await openMic(deviceId)
+    if (g !== this.gen) throw (closeMic(), new Superseded()) // stop/cancel came while the mic was opening
+    clearTimeout(m.timer)
+    this.mic = m
+    const pre = m.ring.splice(0)
+    const preMs = (pre.length * 1024) / 16
+    this.chunks = pre
+    this.segLen = pre.reduce((a, c) => a + c.length, 0)
+    this.quietRun = this.segPeak = 0
+    for (const x of pre) this.segPeak = Math.max(this.segPeak, rms(x))
     this.pos = 0
-    this.mute = tickWindow(this.ctx.outputLatency, startSound)
+    this.mute = null
+    this.tickOn = startSound
+    this.liveAt = warm ? Date.now() - preMs : 0
     this.onTail = null
-    this.segLen = this.quietRun = this.segPeak = 0
-    this.node.onaudioprocess = (e) => {
-      const x = new Float32Array(e.inputBuffer.getChannelData(0))
-      if (this.mute) for (let k = Math.max(0, this.mute[0] - this.pos); k < x.length && this.pos + k < this.mute[1]; k++) x[k] = 0
+    m.onBlock = (x) => {
+      if (!this.liveAt) this.liveAt = Date.now() - 64 // a block holds the 64 ms before its callback
+      if (this.pos === 0) (this.mute = tickWindow(m.ctx.outputLatency, this.tickOn), recorderHooks.onset(this.liveAt, preMs, warm)) // the context is running now, so its latency is real
+      if (this.mute && this.pos < this.mute[1] && this.pos + x.length > this.mute[0]) {
+        const a = Math.max(0, this.mute[0] - this.pos), b = Math.min(x.length, this.mute[1] - this.pos)
+        if (rms(x.subarray(a, b)) < TICK_MAX) x.fill(0, a, b) // speech in the window is kept
+      }
       this.pos += x.length
       this.chunks.push(x)
-      let s = 0
-      for (const v of x) s += v * v
-      const r = Math.sqrt(s / x.length)
+      const r = rms(x)
       this.segLen += x.length
       this.segPeak = Math.max(this.segPeak, r)
       this.quietRun = r < pauseBelow(this.segPeak) ? this.quietRun + x.length : 0
@@ -121,65 +204,64 @@ export class Recorder {
       const pause = this.segLen >= 320000 && this.quietRun >= 6400
       if (!this.onTail && (pause || this.segLen >= 448000)) this.cut(!pause)
     }
-    const mute = this.ctx.createGain()
-    mute.gain.value = 0
-    src.connect(this.node)
-    this.node.connect(mute).connect(this.ctx.destination)
+    const analyser = (this.analyser = m.ctx.createAnalyser())
+    analyser.fftSize = 512
+    analyser.smoothingTimeConstant = 0.55
+    m.src.connect(analyser)
     const time = new Float32Array(analyser.fftSize)
     const freq = new Uint8Array(analyser.frequencyBinCount)
     const tick = () => {
       analyser.getFloatTimeDomainData(time)
       analyser.getByteFrequencyData(freq)
-      let sum = 0
-      for (const v of time) sum += v * v
-      const rms = Math.sqrt(sum / time.length)
-      this.peak = Math.max(this.peak, rms)
+      const level = rms(time)
+      this.peak = Math.max(this.peak, level)
       // 6 speech bands (~90 Hz – 3.5 kHz at 16 kHz sample rate)
       const bands = [3, 6, 11, 20, 36, 64, 110].slice(0, 6).map((lo, i, a) => {
         const hi = a[i + 1] ?? 110
-        let m = 0
-        for (let k = lo; k < hi; k++) m = Math.max(m, freq[k])
-        return m / 255
+        let mx = 0
+        for (let k = lo; k < hi; k++) mx = Math.max(mx, freq[k])
+        return mx / 255
       })
-      onBands(bands, rms)
+      onBands(bands, level)
       this.raf = requestAnimationFrame(tick)
     }
     tick()
     this.peak = 0
-    this.startedAt = performance.now()
+    this.startedAt = performance.now() - preMs
   }
 
   /** Empty recording (durationMs 0) if the mic never finished opening. */
   async stop(): Promise<Recording> {
     this.gen++
     // keep recording ~190-380 ms after the stop so the last word is not clipped
-    if (this.node) await new Promise<void>((done) => {
+    if (this.mic) await new Promise<void>((done) => {
       let quiet = 0, n = 0
       this.onTail = (r) => { n++; quiet = r < pauseBelow(this.segPeak) ? quiet + 1 : 0; if (tailDone(n, quiet)) done() }
       setTimeout(done, 600) // safety if audio callbacks stall
     })
     this.onTail = null
-    const durationMs = this.stream ? performance.now() - this.startedAt : 0
+    const durationMs = this.mic ? performance.now() - this.startedAt : 0
     const peak = this.peak
     const data = encodeWav(this.segPeak >= SPEECH_FLOOR ? this.chunks : [])
+    const m = this.mic
     this.release()
+    if (m && mic === m) park(m, KEEP_MS) // stays open for the next dictation (see Mic)
     return { data, mime: 'audio/wav', durationMs, peak }
   }
 
   cancel(): void {
     this.gen++
     this.release()
+    closeMic() // an explicit cancel closes the mic at once
   }
 
   private release(): void {
     cancelAnimationFrame(this.raf)
     this.peak = 0
-    this.stream?.getTracks().forEach((t) => t.stop())
-    void this.ctx?.close()
-    this.stream = null
-    this.ctx = null
-    if (this.node) this.node.onaudioprocess = null
-    this.node = null
+    if (this.mic) this.mic.onBlock = null
+    this.analyser?.disconnect()
+    this.analyser = null
+    this.mic = null
     this.chunks = []
   }
 }

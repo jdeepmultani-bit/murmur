@@ -2,7 +2,7 @@
 import type { CustomRule, Replacement, Snippet, Style, Settings } from './types'
 import { categoryOf } from './appCategory'
 import { toBritish } from './british'
-import { autoList, emailLayout } from './layout'
+import { autoList, COMMA, emailLayout } from './layout'
 import { COMMON_WORDS } from './commonWords'
 
 export interface CleanupOptions {
@@ -215,7 +215,7 @@ function itWas(t: string, c?: { n: number }): string {
 const LEAD = /^(?:then|and|so|but|also)\s+/i
 function restated(t: string, c?: { n: number }): string {
   return t.replace(/[^.!?\n]+/g, (sentence) => {
-    const parts = sentence.split(/,\s*/)
+    const parts = sentence.split(COMMA)
     for (let k = 0; k < parts.length - 1; k++) {
       const lead = LEAD.exec(parts[k].trim())?.[0] ?? ''
       const a = parts[k].trim().slice(lead.length).split(/\s+/).map(norm)
@@ -333,7 +333,7 @@ export function fuzzyDictionary(t: string, terms: string[], c?: { n: number }): 
           const exact = g === f.n
           if (link || (!exact && (odd || g.startsWith(f.n) || f.n.startsWith(g)))) continue // inflections and stems ("striped", "strip") are other words
           const d = exact ? 0 : editDist(g, f.n, max)
-          if (!exact && (d > max || (n === 1 ? pk !== f.pk : Math.abs(g.length - f.n.length) > 1))) continue
+          if (!exact && (d > max || pk !== f.pk || (n > 1 && (f.n.length < 6 || Math.abs(g.length - f.n.length) > 1)))) continue // split words must sound the same joined ("purely male" = Purelymail, "purely made" is not)
           if (!best || d < best.d) best = { f, d, n } // lowest distance, fewer words on a tie (n ascends)
         }
       }
@@ -391,6 +391,8 @@ export function tidy(t: string, english: boolean): string {
     .replace(/(^|[.!?] |\n)[ ,;:]+/g, '$1')
   if (english) t = t.replace(/(?<![\p{L}\p{N}'’])i(?=[\s,.;:!?'’]|$)/gu, 'I')
   if (english) t = t.replace(DAYS, (w) => w[0].toUpperCase() + w.slice(1))
+  if (english) t = t.replace(/(?<![\p{L}\p{N}£$€.,])(1[0-2]|0?[1-9])\.([0-5]\d)(?= ?[ap]\.?m\b)/giu, '$1:$2') // whisper writes "4.15pm": a clock time
+  if (english) t = t.replace(/(?<=(?:[£$€]\d[\d,.]*|\d (?:pounds|dollars|euros)|\b(?:including|plus|excluding|ex|inc|add|no))[ ,]+)VAD\b/gi, (m) => (m === 'VAD' ? 'VAT' : m)) // misheard tax, only where money talk makes it certain
   return t.replace(/(^|[.!?] +|\n(?:- )?)(\p{Ll})/gu, (_, a: string, b: string) => a + b.toUpperCase()).trim()
 }
 
@@ -439,6 +441,8 @@ export function cleanupWithStats(raw: string, o: CleanupOptions): { text: string
   let t = stripTags(raw).replace(OUTRO, '').trim()
   if (!t || HALLUCINATIONS.some((h) => h.test(t))) return { text: '', stats }
   const english = !o.language || /^en/i.test(o.language)
+  // one-word replacement targets ("cypher" -> "Cipher") are known spellings too: whisper's lowercase "cipher" gets their case
+  o = { ...o, vocabulary: [...o.vocabulary, ...o.replacements.map((r) => r.to.trim()).filter((w) => /^[\p{L}\p{N}'’-]+$/u.test(w) && /\p{Lu}/u.test(w))] }
   const whole = norm(t)
   const exact = o.snippets.find((s) => s.trigger.trim() && norm(s.trigger) === whole)
   if (exact) return { text: exact.text, stats: { ...stats, snippets: 1 } }

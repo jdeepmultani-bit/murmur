@@ -14,7 +14,7 @@ import { buildTrayMenu, createOverlay, isOverlay, showDash, toOverlay, watchDisp
 import { endDrag } from './drag'
 import { registerIpc } from './ipc'
 import { applyEngine, notesTranscribe, stopNotesEngine, warmNotesEngine } from './engine'
-import { cancel, processAudio, ptt, releaseHold, start, stop } from './dictation'
+import { cancel, prime, processAudio, ptt, releaseHold, start, stop } from './dictation'
 
 // ---------------------------------------------------------------- lifecycle
 app.commandLine.appendSwitch('disable-background-networking')
@@ -43,6 +43,7 @@ else {
     watchDisplays()
     const onCombo = (a: ComboAction): void => {
       if (a === 'toggle') return S.phase === 'idle' ? start(true) : S.phase === 'recording' ? stop() : undefined
+      if (a === 'holdStart') prime() // the mic opens during the 150 ms wait below
       ptt.on(a) // waits 150 ms: Ctrl+Alt is also the start of shortcuts like Ctrl+Alt+N or AltGr letters, which must not open the mic
     }
     // sleep, lock or resume can swallow key-ups: start from a clean key state
@@ -55,6 +56,7 @@ else {
       else if (a === 'stop') stop()
       else if (a === 'cancel') cancel()
       else if (a === 'handsfree') toOverlay('handsfree')
+      else if (a === 'prime') prime()
     }, onCombo)
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
