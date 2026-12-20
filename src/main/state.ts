@@ -83,7 +83,11 @@ export function state(): AppState {
 }
 export const pushState = () => { if (S.dash && !S.dash.isDestroyed() && !S.dash.webContents.isDestroyed()) S.dash.webContents.send('state', state()) }
 /** Looks at the graphics card (PowerShell, ~1 s), caches it for the next start, shows it. */
-export const refreshGpu = () => detectGpu().then((g) => (saveGpu(g), (S.setup = { ...S.setup, gpu: g.gpu, strongGpu: g.strong }), pushState()))
+export const refreshGpu = () => detectGpu().then((g) => {
+  if (!g.gpu) return // failed look (timeout, PowerShell error): keep what we had
+  saveGpu(g)
+  if (g.gpu !== S.setup.gpu || g.strong !== S.setup.strongGpu) (S.setup = { ...S.setup, gpu: g.gpu, strongGpu: g.strong }), pushState()
+})
 export async function autoUpdateCheck(): Promise<void> {
   if (db.settings.checkUpdates) await checkNow()
 }

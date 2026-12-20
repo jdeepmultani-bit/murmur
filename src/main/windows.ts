@@ -59,7 +59,12 @@ export function showDash(page = ''): void {
 let placeTimer: NodeJS.Timeout | undefined
 // cached: the follow poll runs up to every 30 ms; refreshed on every display change
 let displays: Disp[] | null = null
-export const allDisplays = (): Disp[] => (displays ??= screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea })))
+export const allDisplays = (): Disp[] => {
+  if (displays) return displays
+  const l = screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea }))
+  if (l.length) displays = l // an empty list (monitors asleep, remote desktop gone) is never kept
+  return l
+}
 function overlayBounds(): Electron.Rectangle {
   const d = displayAt(allDisplays(), screen.getCursorScreenPoint())
   S.lastDisplay = d.id
@@ -84,7 +89,7 @@ export function placeOverlay(now = false): void {
   clearTimeout(placeTimer)
   const run = () => {
     const overlay = S.overlay
-    if (!overlay || overlay.isDestroyed() || S.drag) return
+    if (!overlay || overlay.isDestroyed() || S.drag || !allDisplays().length) return
     const b = overlayBounds()
     const c = overlay.getBounds()
     if (c.x === b.x && c.y === b.y && c.width === b.width && c.height === b.height) return raiseOverlay()
@@ -106,7 +111,7 @@ export function createOverlay(): void {
   overlay.setVisibleOnAllWorkspaces(true)
   loadPage(overlay, 'overlay')
   overlay.once('ready-to-show', () => {
-    setOverlayBounds(overlayBounds())
+    placeOverlay(true)
     applySettings(db.settings)
   })
   // renderer crashed: bring the line back (any dictation in it is lost; main resets to idle)
@@ -135,8 +140,9 @@ export function watchDisplays(): void {
     else replace()
   })
   const follow = (): void => {
-    if (S.overlay && !S.drag && displayAt(allDisplays(), screen.getCursorScreenPoint()).id !== S.lastDisplay) placeOverlay(true)
-    setTimeout(follow, S.phase === 'idle' ? 250 : 30) // fast only while dictating, so the line keeps up with the cursor; idle just needs to catch up
+    setTimeout(follow, S.phase === 'idle' ? 250 : 30) // fast only while dictating, so the line keeps up with the cursor; scheduled first so one throw cannot end the loop
+    const ds = allDisplays()
+    if (S.overlay && !S.drag && ds.length && displayAt(ds, screen.getCursorScreenPoint()).id !== S.lastDisplay) placeOverlay(true)
   }
   follow()
 }

@@ -72,7 +72,7 @@ else {
     applyEngine()
     if (db.settings.onboarded && useLocal() && !curModel()) showDash('settings') // model missing (e.g. after an update): the engine card offers the download
     if (db.gpu) S.setup = { ...S.setup, gpu: db.gpu.gpu, strongGpu: db.gpu.strong }
-    else void refreshGpu()
+    void refreshGpu() // background re-check every start: catches a new graphics card
     setImmediate(() => (loadLater(), pushState())) // history + meetings: sync disk reads, not needed to dictate
     applyVault(pushState)
     initMeetings({ transcribe: notesTranscribe, vocabulary: () => [], dictating: () => S.phase !== 'idle', toOverlay, push: pushState, onEnd: stopNotesEngine, isOverlay, aiNotes: async (t) => { const k = groqKey(); return db.settings.groqFormat && k ? groqNotes(t, k) : null } })
