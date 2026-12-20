@@ -390,6 +390,22 @@ export function SettingsPage({ s, update }: P) {
           <Row label="Speed test" hint="Transcribes one second of silence locally.">
             <EngineTest />
           </Row>
+          <Row label="Free memory when idle" hint="Unloads the speech model; it reloads in about a second when you press your shortcut.">
+            <Segmented
+              label="Free memory when idle"
+              value={String(st.unloadModelMin)}
+              options={[
+                { value: '0', label: 'Off' },
+                { value: '5', label: '5 min' },
+                { value: '10', label: '10 min' },
+                { value: '30', label: '30 min' }
+              ]}
+              onChange={(v) => update({ unloadModelMin: Number(v) })}
+            />
+          </Row>
+          <Row label="Lighter drawing (no GPU)" hint="Uses less memory. Takes effect next time Murmur starts.">
+            <Toggle on={st.softwareRender} onChange={(v) => update({ softwareRender: v })} label="Lighter drawing (no GPU)" />
+          </Row>
         </Card>
 
         <Card>

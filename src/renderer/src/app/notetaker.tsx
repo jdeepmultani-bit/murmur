@@ -604,7 +604,7 @@ export function Notetaker({ s }: { s: AppState }) {
             ))}
           </div>
         ))}
-        {!past.length && !live && <p className="nxMuted">{needle ? 'No matching meetings.' : 'No notes yet. Press Start notes or your notes shortcut when a call begins.'}</p>}
+        {!past.length && !live && needle && <p className="nxMuted">No matching meetings.</p>}
         <div className="nxOpts">
           <label>
             <input type="checkbox" checked={s.settings.meetingDetect} onChange={(e) => void api.invoke('settings:set', { meetingDetect: e.target.checked })} /> Detect calls
@@ -614,7 +614,24 @@ export function Notetaker({ s }: { s: AppState }) {
           </label>
         </div>
       </aside>
-      {shown ? <Detail m={shown} live={shown === live} vaultOk={vaultOk} aiOn={aiOn} regen={{ state: regen[shown.id], aiOn, run: () => runRegen(shown.id) }} /> : <p className="nxMuted nxEmpty">Pick a note to read it here.</p>}
+      {shown ? <Detail m={shown} live={shown === live} vaultOk={vaultOk} aiOn={aiOn} regen={{ state: regen[shown.id], aiOn, run: () => runRegen(shown.id) }} /> : (
+        <div className="nxEmpty">
+          <section className="nxEmptyCard">
+            <span className="nxChip nxEmptyChip" aria-hidden="true">
+              <Icon name="pen" size={22} />
+            </span>
+            <h2>{meetings.length ? 'Pick a meeting to read its notes' : 'No notes yet'}</h2>
+            <p className="nxMuted">
+              {meetings.length ? 'Choose one on the left, or start a new one.' : 'Press Start notes when a call begins'}
+              {!meetings.length && s.settings.notesKeys.length > 0 && <>, or <kbd>{comboLabel(s.settings.notesKeys)}</kbd></>}
+              {!meetings.length && '. Murmur writes the notes for you.'}
+            </p>
+            <button className="nxBtn primary" onClick={() => void api.invoke('notes:toggle')}>
+              <Icon name="plus" size={15} /> Start notes
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

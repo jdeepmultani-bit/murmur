@@ -158,3 +158,7 @@
   .toneExample, .onboardCard, .keyCap .keyCapBtn.live { animation: none; }
   .choice, .lookTile, .toneTabs button, .toneTabs::before, .dots span, .dlBar i, .micBlock .meter span { transition: none; }
 }
+/* "Free memory when idle": four choices drop under the label and share the width, so the long hint isn't squeezed */
+.settingsPage .rowCtl:has(> .seg[aria-label="Free memory when idle"]) { flex: 1 1 100%; }
+.settingsPage .seg[aria-label="Free memory when idle"] { display: flex; width: 100%; }
+.settingsPage .seg[aria-label="Free memory when idle"] > button { flex: 1; }

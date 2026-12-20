@@ -18,7 +18,14 @@
 .nxRoot kbd { background: var(--nx-field); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .nxNum, .nxRoot time { font-variant-numeric: tabular-nums; }
 .nxMuted { color: var(--muted); }
-.nxEmpty { padding: 40px; }
+.nxEmpty { display: grid; place-items: center; padding: 40px; overflow: auto; }
+.nxEmptyCard { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, 100%); padding: 40px 36px 34px; text-align: center; background: var(--nx-card); border-radius: var(--nx-r); box-shadow: var(--nx-shadow); animation: nxEmptyIn .5s var(--nx-ease) both; }
+.nxEmptyCard .nxEmptyChip { width: 52px; height: 52px; border-radius: 16px; margin-bottom: 6px; }
+.nxEmptyCard h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; }
+.nxEmptyCard p { font-size: 14px; max-width: 32ch; }
+.nxEmptyCard .nxBtn { margin-top: 10px; }
+@keyframes nxEmptyIn { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .nxEmptyCard { animation: none; } }
 .nxRoot button:focus-visible, .nxRoot input:focus-visible, .nxRoot summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nxRoot input[type="checkbox"], .nxRoot input[type="range"] { accent-color: var(--accent); }
 
