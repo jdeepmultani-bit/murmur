@@ -10,12 +10,17 @@ import { applySettings } from './windows'
 /** Starts the notes engine if it is not running: called when a meeting starts, so the model loads while the first chunk is still being recorded. */
 export function warmNotesEngine(): WhisperEngine {
   if (!S.notesEngine) {
-    S.notesEngine = new WhisperEngine(EXE_DIR, curModel(), db.settings.threads)
+    S.notesEngine = new WhisperEngine(EXE_DIR, curModel(), Math.max(2, db.settings.threads >> 1)) // half the dictation threads: the meeting must not starve dictation
     void S.notesEngine.start().catch(() => {})
   }
   return S.notesEngine
 }
-export const notesTranscribe = (a: Uint8Array, o: { language: string; vocabulary: string[] }) => warmNotesEngine().transcribe(a, 'audio/wav', o)
+/** Same route as dictation: Groq when the engine mode is Groq-only (no local model to run), else the notes engine. */
+export const notesTranscribe = async (a: Uint8Array, o: { language: string; vocabulary: string[] }) => {
+  const key = groqKey()
+  if (!useLocal() && key) return { text: await groqTranscribe(a, key), language: 'en' }
+  return warmNotesEngine().transcribe(a, 'audio/wav', o)
+}
 
 /** Frees the notes engine's memory; the next meeting chunk starts it again. */
 export function stopNotesEngine(): void {

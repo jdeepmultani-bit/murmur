@@ -220,7 +220,7 @@ const vkOf = (k: string): number[] | null =>
   VK[k] ?? (/^[A-Z0-9]$/.test(k) ? [k.charCodeAt(0)] : /^F(\d{1,2})$/.test(k) ? [0x6f + Number(k.slice(1))] : null)
 /** Whether the left mouse button is physically down (the drag follows the real button, not the page's pointer events). */
 export function leftButtonDown(): boolean {
-  if (process.platform !== 'win32' || !win32()) return true
+  if (process.platform !== 'win32' || !win32()) return false // no native helper: never freeze hover
   return native!.down(0x01) || native!.down(0x02) // either physical button: covers swapped mouse buttons
 }
 /** Whether every key of a combo is physically down right now (catches key-ups the hook never saw). Unknown keys count as down. */

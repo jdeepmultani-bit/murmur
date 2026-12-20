@@ -15,9 +15,12 @@ import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type P
 import { showDash, toOverlay } from './windows'
 
 /** Speech to text with the chosen engine. One Groq attempt per request; it falls back only to a backup that is ready, never on a rejected key. */
-export async function stt(audio: Uint8Array): Promise<string> {
-  return dropPhantomThanks(await sttRaw(liftWav(audio)), audio) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
+export async function stt(audio: Uint8Array, lone = true): Promise<string> {
+  return dropPhantomThanks(await sttRaw(liftWav(audio)), audio, lone) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
 }
+const RANK = { groq: 0, local: 1, fallback: 2 }
+/** Parallel chunks finish in any order: the dictation's "via" is the worst of its parts (fallback > local > groq). */
+const via = (v: keyof typeof RANK): void => void (RANK[v] > RANK[S.sttVia] && (S.sttVia = v))
 async function sttRaw(audio: Uint8Array): Promise<string> {
   if (localFirst() && engine.status.state === 'starting') toOverlay('note', { message: 'Speech engine starting…' }) // the first dictation waits for the model to load
   const mode = db.settings.engineMode
@@ -26,23 +29,23 @@ async function sttRaw(audio: Uint8Array): Promise<string> {
     if (!key) throw new Error('Add your Groq key in Settings')
     try {
       const t = await groqTranscribe(audio, key)
-      S.sttVia = 'groq'
+      via('groq')
       return t
     } catch (e) {
       if (mode === 'groq' || (e instanceof GroqError && e.kind === 'auth')) throw e
       if (engine.status.state !== 'ready') throw new Error(`${(e as Error).message}, and no backup engine is ready`)
       const t = (await engine.transcribe(audio, 'audio/wav', { language: 'en', vocabulary: [] })).text
-      S.sttVia = 'fallback'
+      via('fallback')
       return t
     }
   }
-  S.sttVia = 'local'
+  via('local')
   try {
     return (await engine.transcribe(audio, 'audio/wav', { language: 'en', vocabulary: [] })).text
   } catch (e) {
     if (mode !== 'localThenGroq' || !key) throw e
     const t = await groqTranscribe(audio, key)
-    S.sttVia = 'groq'
+    via('groq')
     return t
   }
 }
@@ -80,6 +83,7 @@ export function start(fromButton: boolean): void {
   S.phase = 'recording'
   S.sessionId++
   S.pre = []
+  S.sttVia = 'groq'
   S.gotAudio = false
   if (fromButton) machine.sync(true)
   overlayLog(`rec start ${S.sessionId}`)
@@ -100,15 +104,25 @@ export function stop(): void {
   setTimeout(() => {
     if (S.phase === 'processing' && S.sessionId === id && !S.gotAudio) {
       S.phase = 'idle'
+      settleTest(id, 'Recording did not finish. Try again.')
       toOverlay('error', { message: 'Recording did not finish. Try again.' })
     }
   }, 10_000)
+}
+
+/** Settles the setup mic test of this session (if any) so its IPC promise never hangs. */
+export function settleTest(id: number, error: string): void {
+  if (S.testSession?.id !== id) return
+  const t = S.testSession
+  S.testSession = null
+  t.done({ error })
 }
 
 export function cancel(): void {
   releaseHold()
   if (S.phase === 'idle') return
   S.phase = 'idle'
+  settleTest(S.sessionId, 'Cancelled')
   overlayLog(`rec cancel ${S.sessionId}`)
   S.sessionId++ // invalidates in-flight audio/transcription
   machine.sync(false)
@@ -123,7 +137,7 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
   if (s.groqFormat) warmGroq()
   const t0 = Date.now()
   // the tail starts transcribing while earlier chunks may still be pending (Groq runs them in parallel)
-  const [pre, tailText] = await Promise.all([prefix, audio.length > 44 + 4800 ? stt(audio) : ''])
+  const [pre, tailText] = await Promise.all([prefix, audio.length > 44 + 4800 ? stt(audio, typeof prefix === 'string' ? !prefix : S.pre.length === 0) : ''])
   const tr = { text: joinSegments(`${pre} ${tailText}`), language: 'en' }
   const t1 = Date.now()
   const email = s.emailLayout === 'anyApp' || (s.emailLayout === 'emailApps' && categoryOf(exe, title) === 'email')
@@ -157,6 +171,7 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
 async function autoSubject(id: number, text: string, app: string, title: string): Promise<void> {
   const key = groqKey()
   const subject = (db.settings.groqFormat && key && (await groqSubject(text, key))) || fallbackSubject(text)
+  await null // the caller's finally sets idle first
   if (subject && id === S.sessionId && S.phase === 'idle') await insertSubject(subject, app, title, db.settings.keepClipboard).catch(() => {})
 }
 
@@ -166,6 +181,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
   if (id !== S.sessionId || S.phase !== 'processing') return
   S.gotAudio = true
   let prefix = ''
+  let pre: Promise<string> = Promise.resolve('')
   const test = S.testSession?.id === id ? S.testSession : null
   if (test) S.testSession = null
   try {
@@ -175,7 +191,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     }
     toOverlay('processing')
     const tAudio = Date.now()
-    const pre = Promise.all(S.pre).then((parts) => {
+    pre = Promise.all(S.pre).then((parts) => {
       prefix = parts.filter((p) => p !== null).join(' ') // a failed chunk must not take the earlier chunks' text with it
       if (parts.includes(null)) throw new Error('Transcription failed')
       return prefix
@@ -185,20 +201,20 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     if (id !== S.sessionId) return // cancelled while transcribing
     if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
     if (!text) return void (logTo('timing.log', `no paste: ${raw.trim() ? `cleanup removed everything from "${raw.slice(0, 60)}"` : 'empty transcript'}`), toOverlay('empty'))
-    const via = S.sttVia
+    const how = S.sttVia
     const tPaste = Date.now()
     await insertEmail(text.endsWith('\n') ? text : text + ' ', subject, S.targetApp, S.targetTitle, db.settings.keepClipboard)
     logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
-    addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: via === 'groq' ? 'groq' : 'local' }, fx)
+    addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: how === 'groq' ? 'groq' : 'local' }, fx)
     S.failed = null
-    if (via === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
+    if (how === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
     else toOverlay('done')
     pushState()
     if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle) // after the paste: never delays typing
   } catch (e) {
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
     logTo('timing.log', `no paste: error: ${(e as Error).message}`)
-    S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, prefix }
+    S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, prefix: await pre.catch(() => prefix) }
     toOverlay('error', { message: (e as Error).message || 'Transcription failed' })
     pushState()
   } finally {

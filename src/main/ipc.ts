@@ -14,7 +14,7 @@ import { applySettings, fromOverlay, setDockRect, showDash, toOverlay } from './
 import type { Box } from '../shared/hover'
 import { applyEngine, runSwitch } from './engine'
 import { armDrag, beginDrag, endDrag } from './drag'
-import { cancel, processAudio, retry, start, stop, stt } from './dictation'
+import { cancel, processAudio, retry, settleTest, start, stop, stt } from './dictation'
 
 export function registerIpc(): void {
   ipcMain.handle('state:get', () => state())
@@ -102,6 +102,7 @@ export function registerIpc(): void {
   ipcMain.on('overlay:micError', (e, id: number, message: string) => {
     if (!fromOverlay(e) || id !== S.sessionId) return
     S.phase = 'idle'
+    settleTest(id, message)
     machine.sync(false)
     toOverlay('error', { message })
   })

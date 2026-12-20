@@ -31,7 +31,9 @@ describe('phantom thank you', () => {
     expect(dropPhantomThanks('I will send it tomorrow. Thank you.', wav([3, 0.4], [0.4, 0.3]))).toBe('I will send it tomorrow. Thank you.')
   })
   it('drops a lone "Thank you." from a short or faint clip, keeps one from a real clip', () => {
-    expect(dropPhantomThanks('Thank you.', wav([0.8, 0.2]))).toBe('')
+    expect(dropPhantomThanks('Thank you.', wav([0.8, 0.2]))).toBe('Thank you.')
+    expect(dropPhantomThanks('Thank you.', wav([0.1, 0.2]))).toBe('')
+    expect(dropPhantomThanks('Okay.', wav([0.8, 0.0005]), false)).toBe('Okay.') // a tail after streamed chunks is not a lone phrase
     expect(dropPhantomThanks('Thank you.', wav([1.2, 0.2]))).toBe('Thank you.')
     expect(dropPhantomThanks('Thank you.', wav([3, 0.002]))).toBe('') // at the noise floor: nobody spoke (a whispered clip at 0.02 is kept, see above)
     expect(dropPhantomThanks('Thank you.', wav([3, 0.3]))).toBe('Thank you.')

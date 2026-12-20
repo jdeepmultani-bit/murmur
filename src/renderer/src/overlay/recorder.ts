@@ -21,8 +21,8 @@ function encodeWav(chunks: Float32Array[]): Uint8Array {
   return new Uint8Array(out.buffer)
 }
 
-/** A block is a pause when it is below a fifth of the segment's loudest block (never below 0.003, so mic hiss does not count as speech). */
-export const pauseBelow = (segPeak: number): number => Math.max(0.003, 0.2 * segPeak)
+/** A block is a pause when it is below a fifth of the segment's loudest block (never below SPEECH_FLOOR, so mic hiss does not count as speech). */
+export const pauseBelow = (segPeak: number): number => Math.max(SPEECH_FLOOR, 0.2 * segPeak)
 
 /** Samples (16 kHz) to mute: the start tick reaches the mic after the output latency (0.2 s when unknown) and lasts ~90 ms; null when the tick is off. */
 export function tickWindow(outputLatency: number | undefined, tickOn: boolean): [number, number] | null {

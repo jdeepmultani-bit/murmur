@@ -33,12 +33,12 @@ let armTimer: NodeJS.Timeout | null = null
 export function armDrag(): void {
   if (armTimer) clearInterval(armTimer)
   const p0 = screen.getCursorScreenPoint()
-  const stop = (): void => { if (armTimer) clearInterval(armTimer); armTimer = null }
-  armTimer = setInterval(() => {
+  const stop = (): void => { clearInterval(mine); if (armTimer === mine) armTimer = null } // only this arm's own timer: a newer arm may own armTimer now
+  const mine = (armTimer = setInterval(() => {
     if (!leftButtonDown()) return stop()
     const p = screen.getCursorScreenPoint()
     if (Math.hypot(p.x - p0.x, p.y - p0.y) >= 5) { stop(); beginDrag() }
-  }, 16)
+  }, 16))
   setTimeout(stop, 3000)
 }
 

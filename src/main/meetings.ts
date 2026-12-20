@@ -6,7 +6,7 @@ import fs from 'fs'
 import path from 'path'
 import { groqKey } from './state'
 import { autoStopReason, detectMeeting, MeetingDebounce } from '../shared/meetingDetect'
-import { type AiNotes, cleanChunk, compactTranscript, dropEchoes, isHallucination, isSpeech, noteFileName, notesMarkdown, summarise, validId } from '../shared/notes'
+import { type AiNotes, cleanChunk, compactTranscript, dropEchoes, isHallucination, isSpeech, noteFileName, QUIET_PEAK, notesMarkdown, summarise, validId } from '../shared/notes'
 import { dropPhantomThanks } from '../shared/phantom'
 import type { Meeting } from '../shared/types'
 import { db, deleteMeeting, saveMeeting } from './store'
@@ -33,7 +33,6 @@ let finalising: ReturnType<typeof setTimeout> | null = null
 let queue: Promise<unknown> = Promise.resolve()
 const debounce = new MeetingDebounce(2, 3)
 let poll: ReturnType<typeof setInterval> | null = null
-const QUIET_PEAK = 0.003 // chunks quieter than this are not sent to whisper (soft voices are still above it)
 let backlog = 0 // seconds of audio queued for whisper
 const BACKLOG_WARN = 120, BACKLOG_MAX = 600
 let watched: string | null = null // call app the note was started for; null = started by hand
@@ -115,7 +114,7 @@ export function onChunk(id: string, who: string, audio: Uint8Array, offsetMs: nu
       if (!live || live.id !== id) return
       let text = ''
       if (peak >= QUIET_PEAK) {
-        while (deps.dictating()) await sleep(300)
+        while (deps.dictating()) (lastSpeech = Date.now(), await sleep(300)) // waiting is not silence
         try {
           const tr = await deps.transcribe(audio, { language: 'en', vocabulary: deps.vocabulary() })
           text = cleanChunk(dropPhantomThanks(tr.text, audio))
