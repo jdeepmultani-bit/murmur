@@ -47,6 +47,7 @@ export interface Settings {
   notesKeys: string[] // meeting notes start/stop
   keepMeetingAudio: boolean // keep each meeting's audio (compressed) in the app folder, for playback
   dock: 'right' | 'left' | 'top' | 'bottom' // screen edge of the bar; it follows the mouse to other screens while idle
+  unloadModelMin: number // free the speech model after this many idle minutes, reloaded on the hotkey (~1.1 s); 0 = keep it loaded
 }
 
 export interface HistoryItem {
@@ -127,7 +128,8 @@ export const DEFAULT_SETTINGS: Settings = {
   groqFormat: false,
   notesKeys: ['Ctrl', 'Alt', 'N'],
   keepMeetingAudio: false,
-  dock: 'right'
+  dock: 'right',
+  unloadModelMin: 0
 }
 
 // ---- meeting notes (Notetaker)
