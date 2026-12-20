@@ -1,5 +1,6 @@
 // Optional Groq cloud support (off unless the user adds their own key): transcription fallback and layout tidy-up.
 // Called from the main process only. Audio goes to Groq only in the Groq engine modes; formatting sends text only.
+import { cleanSubject } from '../shared/layout'
 const API = 'https://api.groq.com/openai/v1'
 
 export type GroqFail = 'auth' | 'rate' | 'server' | 'network' | 'timeout'
@@ -143,6 +144,34 @@ export async function groqClean(raw: string, ctx: { category: string; style: str
     return ctx.category === 'email' ? emailSpacing(out) : out
   } catch (e) {
     log(`${(e as Error).name === 'TimeoutError' ? 'timeout' : 'failed'} ${Date.now() - t0}ms`)
+    return null
+  }
+}
+
+/** A plain 3-6 word subject for an email body, or null (no key, slow, refused, empty): the caller then uses the rule fallback. */
+export async function groqSubject(body: string, key: string): Promise<string | null> {
+  if (Date.now() < cleanPausedUntil) return null
+  try {
+    const model = CLEAN_MODELS[cleanModel] ?? CLEAN_MODELS[0]
+    const r = await fetch(`${API}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        max_tokens: 16,
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : model.startsWith('qwen/') ? { reasoning_effort: 'none' } : {}),
+        messages: [
+          { role: 'system', content: 'Write a plain 3-6 word email subject for this message, no salesy words, no quotes, no emoji, sentence case.' },
+          { role: 'user', content: body.slice(0, 2000) }
+        ]
+      }),
+      signal: AbortSignal.timeout(1500)
+    })
+    if (!r.ok) return null
+    const out = String(((await r.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? '')
+    return cleanSubject(out.split('\n')[0].replace(/^subject:\s*/i, '').replace(/\p{Extended_Pictographic}/gu, '')) || null
+  } catch {
     return null
   }
 }

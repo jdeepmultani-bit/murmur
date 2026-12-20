@@ -4,12 +4,12 @@ export type AppCategory = 'personal' | 'work' | 'email' | 'other'
 const RULES: [AppCategory, RegExp][] = [
   ['personal', /whatsapp|telegram|discord|signal|messenger|instagram|wechat|line\b|viber|imessage|snapchat/],
   ['work', /slack|teams|zoom|webex|mattermost|skype|chime|notion|linear|asana|trello|jira|figma/],
-  ['email', /outlook|olk|thunderbird|mailspring|mailbird|emclient|hxoutlook|spark|winword/]
+  ['email', /outlook|olk|thunderbird|mailspring|mailbird|emclient|hxoutlook|hxmail|spark|winword/]
 ]
 // Web apps inside a browser are told apart by the window title, e.g. "Inbox (3) - me@gmail.com - Gmail"
 const BROWSER = /chrome|msedge|brave|firefox|opera|vivaldi|arc|zen|librewolf|waterfox/
 const WEB: [AppCategory, RegExp][] = [
-  ['email', /gmail|outlook|yahoo mail|proton ?mail|zoho mail|fastmail|\binbox\b|new message|compose/],
+  ['email', /[-–|]\s*gmail$|\b(?:mail|inbox|new message|compose|reply)\b.*\boutlook\b|\boutlook\b.*\b(?:mail|inbox)\b|[-–|]\s*outlook$|outlook\.(?:com|office)|\byahoo mail\b|\bproton ?mail\b|\bzoho mail\b|\bicloud mail\b|\bfastmail\b|\bmail\b.*(?:\bnew message\b|\bcompose\b|\breply\b|\bre:|\bfw:|\bfwd:)|(?:\bnew message\b|\bcompose\b|\breply\b|^re:|^fw:|^fwd:).*\bmail\b/],
   ['personal', /whatsapp|messenger|telegram|discord|instagram|signal/],
   ['work', /slack|microsoft teams|notion|linear|asana|trello|jira/]
 ]
@@ -26,3 +26,10 @@ export function categoryOf(exe: string, title = ''): AppCategory {
 }
 
 export const isChat = (exe: string, title = ''): boolean => CHAT.test(BROWSER.test(exe.toLowerCase()) ? title.toLowerCase() : exe.toLowerCase())
+
+// A NEW compose window (title still the placeholder) in Outlook or Gmail: the subject box is one Shift+Tab before the body. Replies and anything else: no.
+export const hasSubjectBox = (exe: string, title = ''): boolean =>
+  subjectEmpty(exe, title) && (BROWSER.test(exe.toLowerCase()) ? /\bgmail\b|\boutlook\b/i.test(title) : /^(?:outlook|olk)\.exe$/i.test(exe))
+
+// Compose windows still showing their placeholder title have an empty subject; any other title (RE:, FW:, a real subject) means "present or unknown"
+export const subjectEmpty = (exe: string, title = ''): boolean => categoryOf(exe, title) === 'email' && /^(?:new message|new mail|untitled - message|\(no subject\)|write: \(no subject\))/i.test(title.trim())
