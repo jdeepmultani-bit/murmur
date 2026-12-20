@@ -674,7 +674,7 @@ export function SettingsPage({ s, update }: P) {
             className="btn ghost small"
             onClick={async () => {
               const r = await api.invoke<{ status: string; version: string }>('update:check')
-              setUpd(r.status === 'uptodate' ? 'Up to date' : r.status === 'downloading' ? `Downloading ${r.version}…` : r.status === 'waiting' ? "Will install when you're not dictating" : "Couldn't reach GitHub")
+              setUpd(r.status === 'uptodate' ? 'Up to date' : r.status === 'downloading' ? `Downloading ${r.version}…` : r.status === 'waiting' ? "Will install when you're not dictating" : r.status === 'blocked' ? "Update couldn't install by itself. Restart Murmur to finish." : "Couldn't reach GitHub")
             }}
           >
             Check now

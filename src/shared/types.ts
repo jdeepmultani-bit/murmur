@@ -25,6 +25,7 @@ export interface Settings {
   keepClipboard: boolean // leave each dictation on the clipboard (on); off puts back what was there before
   checkUpdates: boolean // ask GitHub for a newer release at startup; off = no connection at all
   launchAtLogin: boolean
+  triedUpdate: string // version a silent install was started for; stops a restart loop if that install fails
   loginDefaulted: boolean // set once after the start-with-Windows default was applied, so a later off stays off
   onboarded: boolean
   paused: boolean
@@ -99,6 +100,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keepClipboard: true,
   checkUpdates: true,
   launchAtLogin: true,
+  triedUpdate: '',
   loginDefaulted: false,
   onboarded: false,
   paused: false,

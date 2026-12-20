@@ -2,37 +2,63 @@
 // One function (checkUpdates) and one small state machine; the installer's hash is checked against latest.yml.
 import { app, net } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { canInstall, shouldCheck } from '../shared/updatePolicy'
+import { afterFailure, canInstall, onDownloaded, shouldCheck, tickAction } from '../shared/updatePolicy'
 
-export interface UpdateResult { status: 'uptodate' | 'downloading' | 'waiting' | 'offline'; version: string }
-interface Deps { enabled: () => boolean; busy: () => { dictating: boolean; meeting: boolean; dashFocused: boolean } }
+export interface UpdateResult { status: 'uptodate' | 'downloading' | 'waiting' | 'blocked' | 'offline'; version: string }
+interface Deps {
+  enabled: () => boolean
+  tried: () => string
+  setTried: (v: string) => void
+  busy: () => { dictating: boolean; meeting: boolean; dashFocused: boolean }
+}
 
 let deps: Deps
 let phase: 'idle' | 'checking' | 'downloading' | 'ready' | 'error' = 'idle'
 let version = ''
 let pending = false // a check could not run or failed offline: look again when the connection is back
 let wanted = false // the user clicked Check now, so install even if automatic updates are off
+let blocked = false // the silent install of this version already failed once: only install-on-quit is left
+let retried = false // the single delayed retry after an online failure has been used
 let inflight: Promise<UpdateResult> | null = null
 let timer: ReturnType<typeof setInterval> | undefined
 
 const out = (status: UpdateResult['status']): UpdateResult => ({ status, version })
+const allowed = (): boolean => deps.enabled() || wanted
+const syncQuit = (): void => { autoUpdater.autoInstallOnAppQuit = allowed() }
 
 // every 30 s while a check is pending or an update waits for an idle moment; net.isOnline() is local, no traffic
 function arm(): void { timer ??= setInterval(tick, 30_000) }
 function tick(): void {
-  if (phase === 'ready') tryInstall()
-  else if (pending) void checkUpdates()
-  if (phase !== 'ready' && !pending) { clearInterval(timer); timer = undefined }
+  const a = tickAction({ ready: phase === 'ready', allowed: allowed(), pending })
+  if (a === 'install') tryInstall()
+  else if (a === 'check') void checkUpdates()
+  else { clearInterval(timer); timer = undefined }
 }
 
 function tryInstall(): void {
-  if (canInstall({ ready: phase === 'ready', allowed: deps.enabled() || wanted, ...deps.busy() })) autoUpdater.quitAndInstall(true, true) // silent install, then start Murmur again
+  if (!canInstall({ ready: phase === 'ready', allowed: allowed(), ...deps.busy() })) return
+  try {
+    deps.setTried(version) // remembered across the restart: if the install fails we must not try again on every launch
+    autoUpdater.quitAndInstall(true, true) // silent install, then start Murmur again
+  } catch { phase = 'error' }
 }
+
+function fail(enabled: boolean): void {
+  phase = 'error'
+  const a = afterFailure({ enabled, online: net.isOnline(), retried })
+  pending = a.pending
+  if (pending) arm()
+  if (a.retryLater) { retried = true; setTimeout(() => void checkUpdates(), 10 * 60_000) }
+}
+
+/** Toggle switched off: no automatic checks, downloads, restarts or install-on-quit. */
+export function stopAuto(): void { wanted = false; pending = false; autoUpdater.autoInstallOnAppQuit = false }
 
 export function checkUpdates(manual = false): Promise<UpdateResult> {
   if (!app.isPackaged) return Promise.resolve(out('uptodate')) // dev builds have no app-update.yml
   if (manual) wanted = true
-  if (phase === 'ready') { tryInstall(); return Promise.resolve(out('waiting')) }
+  if (blocked) return Promise.resolve(out('blocked'))
+  if (phase === 'ready') { syncQuit(); arm(); tryInstall(); return Promise.resolve(out('waiting')) }
   if (phase === 'downloading') return Promise.resolve(out('downloading'))
   if (inflight) return inflight
   const enabled = deps.enabled()
@@ -46,16 +72,15 @@ export function checkUpdates(manual = false): Promise<UpdateResult> {
     try {
       const r = await autoUpdater.checkForUpdates()
       pending = false
+      retried = false
       if (!r?.isUpdateAvailable) { phase = 'idle'; return out('uptodate') }
       version = r.updateInfo.version
       phase = 'downloading'
-      autoUpdater.autoInstallOnAppQuit = true
-      autoUpdater.downloadUpdate().catch(() => { phase = 'error' }) // not retried until the next 24 h check or Check now
+      syncQuit()
+      autoUpdater.downloadUpdate().catch(() => fail(enabled))
       return out('downloading')
     } catch {
-      phase = 'error'
-      pending = enabled && !net.isOnline() // online but failing (GitHub down) waits for the 24 h check instead of looping
-      if (pending) arm()
+      fail(enabled)
       return out('offline')
     } finally { inflight = null }
   })())
@@ -63,12 +88,18 @@ export function checkUpdates(manual = false): Promise<UpdateResult> {
 
 export function initUpdates(d: Deps): void {
   deps = d
+  if (d.tried() === app.getVersion()) d.setTried('') // that install worked
   if (!app.isPackaged) return
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.logger = null
   autoUpdater.on('error', () => {}) // failures are handled where the call is made; an unhandled 'error' event would throw
-  autoUpdater.on('update-downloaded', () => { phase = 'ready'; arm(); tryInstall() })
+  autoUpdater.on('update-downloaded', (i) => {
+    version = i.version
+    syncQuit()
+    if (onDownloaded({ version, tried: d.tried(), current: app.getVersion() }) === 'blocked') { blocked = true; phase = 'error'; return }
+    phase = 'ready'; arm(); tryInstall()
+  })
   void checkUpdates()
   setInterval(() => void checkUpdates(), 24 * 3600_000)
 }

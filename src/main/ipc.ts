@@ -8,7 +8,7 @@ import { silentWav } from './stt'
 import { applyVault, scan as scanVault } from './vault'
 import { applyMeetingSettings, notesError, onChunk, removeMeeting, saveToVault, toggleNotes } from './meetings'
 import { captureCombo } from './platform'
-import { checkUpdates } from './updates'
+import { checkUpdates, stopAuto } from './updates'
 import { engine, groqKey, machine, type Phase, pushState, S, state } from './state'
 import { applySettings, fromOverlay, showDash, toOverlay } from './windows'
 import { applyEngine, runSwitch } from './engine'
@@ -26,6 +26,7 @@ export function registerIpc(): void {
     if ('vaultSync' in patch || 'vaultPath' in patch) applyVault()
     if ('meetingDetect' in patch) applyMeetingSettings()
     if (patch.checkUpdates) void checkUpdates()
+    if (patch.checkUpdates === false) stopAuto()
     applySettings(db.settings)
     pushState()
   })
