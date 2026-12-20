@@ -30,6 +30,9 @@ function lifted(chunks: Float32Array[]): Float32Array[] {
   return g === 1 ? chunks : chunks.map((c) => c.map((v) => v * g))
 }
 
+/** Stop waits for at least 3 blocks (~190 ms, also flushes the processor's pending block) and ends at 2 quiet blocks or 6 blocks at most. */
+export const tailDone = (n: number, quiet: number): boolean => n >= 6 || (n >= 3 && quiet >= 2)
+
 export class Recorder {
   private stream: MediaStream | null = null
   private ctx: AudioContext | null = null
@@ -53,7 +56,7 @@ export class Recorder {
     this.segLen = this.quietRun = this.segPeak = 0
   }
 
-  async start(deviceId: string, onBands: (bands: number[], rms: number) => void, onSegment: (wav: Uint8Array) => void = () => {}): Promise<void> {
+  async start(deviceId: string, onBands: (bands: number[], rms: number) => void, onSegment: (wav: Uint8Array) => void = () => {}, startSound = false): Promise<void> {
     this.onSegment = onSegment
     const g = ++this.gen
     const constraints = (id?: string): MediaStreamConstraints => ({
@@ -70,6 +73,7 @@ export class Recorder {
     if (g !== this.gen) throw (closeStream(stream), new Superseded())
     this.stream = stream
     this.ctx = new AudioContext({ sampleRate: 16000 }) // Chromium resamples the mic to 16 kHz for whisper.cpp
+    void this.ctx.resume() // a context born without a user gesture can start suspended and record nothing
     const analyser = this.ctx.createAnalyser()
     analyser.fftSize = 512
     analyser.smoothingTimeConstant = 0.55
@@ -78,7 +82,7 @@ export class Recorder {
     // shortcut: ScriptProcessor is deprecated but needs no worklet file; swap to AudioWorklet if Chromium removes it
     this.node = this.ctx.createScriptProcessor(1024, 1, 1) // 64 ms blocks: little audio left in flight at key release
     this.chunks = []
-    this.skip = 2400
+    this.skip = startSound ? 1440 : 0 // only the start tick (about 90 ms) must not reach whisper; without it every first sample counts
     this.onTail = null
     this.segLen = this.quietRun = this.segPeak = 0
     this.node.onaudioprocess = (e) => {
@@ -131,11 +135,11 @@ export class Recorder {
   /** Empty recording (durationMs 0) if the mic never finished opening. */
   async stop(): Promise<Recording> {
     this.gen++
-    // keep recording briefly after key release so the last word is not clipped (Wispr: up to ~300 ms, early stop after 2 quiet 40 ms blocks)
+    // keep recording ~190-380 ms after the stop so the last word is not clipped
     if (this.node) await new Promise<void>((done) => {
       let quiet = 0, n = 0
-      this.onTail = (r) => { n++; quiet = r < GATE * 0.75 ? quiet + 1 : 0; if (quiet >= 2 || n >= 5) done() }
-      setTimeout(done, 450) // safety if audio callbacks stall
+      this.onTail = (r) => { n++; quiet = r < GATE * 0.75 ? quiet + 1 : 0; if (tailDone(n, quiet)) done() }
+      setTimeout(done, 600) // safety if audio callbacks stall
     })
     this.onTail = null
     const durationMs = this.stream ? performance.now() - this.startedAt : 0

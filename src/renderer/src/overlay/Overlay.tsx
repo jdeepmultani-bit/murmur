@@ -92,7 +92,8 @@ export function Overlay() {
                   const q = rms < 0.0008
                   if (q !== quietRef.current) setQuiet((quietRef.current = q))
                 },
-                (wav) => api.send('dictate:chunk', m.id, wav)
+                (wav) => api.send('dictate:chunk', m.id, wav),
+                m.sounds
               )
               if (session.current.sounds) chime(true)
               later(MAX_MS, () => void api.invoke('dictate:stop'))
