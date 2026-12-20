@@ -25,7 +25,7 @@ export function applySettings(s: Settings): void {
   setNotesShortcut(s.notesKeys)
   nativeTheme.themeSource = s.theme
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.launchAtLogin, args: ['--hidden'] })
-  S.overlay?.webContents.send('cmd', { cmd: 'settings', triggerKey: s.triggerKey, paused: s.paused, handsfreeKeys: s.handsfreeKeys, notesKeys: s.notesKeys, dock: s.dock })
+  S.overlay?.webContents.send('cmd', { cmd: 'settings', triggerKey: s.triggerKey, paused: s.paused, handsfreeKeys: s.handsfreeKeys, notesKeys: s.notesKeys, dock: s.dock, look: s.look, theme: s.theme })
   placeOverlay()
   buildTrayMenu()
 }

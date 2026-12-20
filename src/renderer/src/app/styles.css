@@ -304,42 +304,6 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .gTick { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
 
 /* ---- notetaker (restyled for the tokens; the Notetaker screen is being redesigned separately) */
-.ntNow { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.ntNow.live { border-bottom-color: var(--err); }
-.ntPulse { width: 10px; height: 10px; border-radius: 50%; background: var(--control); flex: none; }
-.ntNow.live .ntPulse, .ntLive { background: var(--err); animation: ntBlink 1.6s ease-in-out infinite; }
-.ntLive { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
-.ntDetect { display: flex; align-items: center; gap: 7px; color: var(--muted); white-space: nowrap; }
-.ntCols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
-.ntList2 { display: grid; gap: 6px; align-content: start; position: sticky; top: 0; max-height: calc(100vh - 140px); overflow-y: auto; }
-.ntTab { font-weight: 650; padding: 8px 4px 4px; border-bottom: 2px solid var(--accent); width: max-content; margin-bottom: 4px; }
-.ntDay { font-size: var(--small-size); color: var(--muted); padding: 10px 4px 4px; }
-.ntItem { display: grid; gap: 2px; text-align: left; padding: 8px; border-radius: var(--radius); width: 100%; color: var(--text); }
-.ntItem b { font-weight: 600; }
-.ntItem:hover { background: var(--soft); }
-.ntItem.on { background: var(--tint); box-shadow: inset 2px 0 var(--accent); }
-.ntPane { padding: 0 0 0 16px; border-left: 1px solid var(--line); min-height: 320px; }
-.ntDetail { display: grid; gap: 18px; }
-.ntDetailHead { display: grid; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.ntDetailHead > .grow { min-width: 0; }
-.ntDetailHead > .hstack { flex-wrap: wrap; gap: 8px; }
-.ntDetailHead h2 { font: 700 22px/1.2 var(--display); letter-spacing: -.02em; margin-bottom: 4px; }
-.ntSec h4 { font-size: var(--small-size); color: var(--muted); margin-bottom: 8px; }
-.ntList { display: grid; gap: 8px; padding-left: 18px; line-height: 1.5; }
-.ntList.check { padding-left: 0; list-style: none; }
-.ntList.check li { display: flex; gap: 10px; align-items: flex-start; }
-.ntBox { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--control); flex: none; margin-top: 3px; }
-.ntMeta { margin-left: 8px; font-style: normal; font-size: var(--small-size); font-weight: 600; color: var(--accent); }
-.ntTags { display: flex; gap: 6px; flex-wrap: wrap; }
-.ntTranscript { display: grid; gap: 8px; max-height: 420px; overflow: auto; line-height: 1.55; }
-.ntStamp { font: 600 var(--small-size) var(--sans); color: var(--muted); margin-right: 10px; font-variant-numeric: tabular-nums; }
-.ntMsg { word-break: break-all; }
-.ntTx > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
-.ntTx > summary::-webkit-details-marker { display: none; }
-.ntTx > summary h4 { margin: 0; }
-.ntTx > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
-.ntTx[open] > summary::before { transform: rotate(90deg); }
-.ntTx[open] > summary { margin-bottom: 10px; }
 @keyframes ntBlink { 50% { opacity: .3; } }
 @keyframes pulse { 50% { opacity: .55; } }
 @media (max-width: 1000px) {
