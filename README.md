@@ -44,7 +44,7 @@ Murmur is a free, open-source dictation app for Windows, in the same space as [W
 </tr>
 </table>
 
-<p align="center"><img src="docs/screenshots/pill.jpg" alt="The on-screen pill: idle, hover, listening, processing and done" width="820" /></p>
+<p align="center"><img src="docs/screenshots/pill-v2.jpg" alt="The on-screen pill: idle, hover, listening, processing and done" width="820" /></p>
 
 <p align="center"><img src="docs/screenshots/home-dark.jpg" alt="Home in dark mode" width="760" /></p>
 
