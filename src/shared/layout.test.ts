@@ -113,3 +113,20 @@ describe('subject', () => {
     expect(fallbackSubject('Lunch on friday, are you free?')).toBe('Lunch on friday')
   })
 })
+
+describe('review fixes', () => {
+  it('does not steal ordinary sentences starting with "subject"', () => {
+    for (const t of ['Subject matter experts will join. Please confirm.', 'Subject line is too long. Fix it please.', 'Subject, I wanted to ask about the invoice. Can you check?'])
+      expect(splitSubject(t)).toEqual({ subject: '', rest: t })
+  })
+  it('takes "subject colon x" and drops the word colon', () => {
+    expect(splitSubject('subject colon invoice for March. Please pay it')).toEqual({ subject: 'Invoice for March', rest: 'Please pay it' })
+  })
+  it('trailing words inside a sentence are not a sign-off', () => {
+    for (const t of ['Hi Sam, I just wanted to say thank you', 'Hi Sam, no thanks', 'Hi Sam, thanks for that', 'I will do my best']) expect(emailLayout(t, 'Jai')).not.toContain('Jai')
+    expect(emailLayout('Hi Sam, I just wanted to say thank you', 'Jai')).toBe('Hi Sam,\n\nI just wanted to say thank you.')
+  })
+  it('keeps "Dr. Jones" in one sentence', () => {
+    expect(emailLayout('I met Dr. Jones. He agreed. Fine. Good. Done. Over.')).toBe('I met Dr. Jones. He agreed. Fine.\n\nGood. Done. Over.')
+  })
+})

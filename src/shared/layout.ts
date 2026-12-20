@@ -106,11 +106,11 @@ export function autoList(t: string): string {
 
 const GREET = /^((?:hi|hey|hello|hiya|dear|good (?:morning|afternoon|evening)|morning|afternoon)(?: there| all| team| everyone| guys)?(?: \p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)?)?)[,!.]?\s+(?=\S)/iu
 const SURE = 'kind regards|best regards|warm regards|regards|best wishes|all the best|yours sincerely|yours truly|sincerely|cheers|best|speak soon|talk soon|take care'
-const SIGN = new RegExp(String.raw`[,.;]?\s*\b(${SURE}|many thanks|thanks again|thank you|thanks)\b[,.!]?(?:\s+from)?((?:\s+\p{Lu}[\p{L}'’.-]*){0,3})[.!]?\s*$`, 'iu')
+const SIGN = new RegExp(String.raw`(?:^|(?<=[,.;!?]))\s*\b(${SURE}|many thanks|thanks again|thank you|thanks)\b[,.!]?(?:\s+from)?((?:\s+\p{Lu}[\p{L}'’.-]*){0,3})[.!]?\s*$`, 'iu')
 
 // A new paragraph starts at these; long runs without one are cut every 3 sentences.
 const TOPIC = /^(?:also|secondly|thirdly|finally|furthermore|moreover|additionally|separately|by the way|on another note|on a different note|one more thing|another thing|in other news|as for|regarding)\b/i
-const SENTENCE = /(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e))(?<=[.!?])\s+(?=\p{Lu})/u
+const SENTENCE = /(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e)\.)(?<=[.!?])\s+(?=\p{Lu})/u
 function paragraphs(body: string): string[] {
   const out: string[][] = []
   for (const s of body.split(SENTENCE)) {
@@ -136,7 +136,8 @@ export function emailLayout(t: string, name = ''): string {
   let body = g ? t.slice(g[0].length) : t
   const s = SIGN.exec(body)
   const sure = s && new RegExp(`^(?:${SURE})$`, 'i').test(s[1])
-  const sign = s && (sure || s[2].trim() || g) ? s : null // "thanks" alone at the end of a greetingless reply is part of the body, not a sign-off
+  const nameOk = s && /^(?:\s+\p{Lu}[\p{L}'’.-]*){0,3}$/u.test(s[2]) // the SIGN regex is case-insensitive: "thanks for that" must not read as a name
+  const sign = s && nameOk && (sure || s[2].trim()) ? s : null // "thanks" alone at the end is part of the body, not a sign-off
   if (!g && !sign) {
     const p = paragraphs(t)
     return p.length > 1 ? p.join('\n\n') : t
@@ -155,11 +156,12 @@ export function cleanSubject(s: string): string {
   return cap(cut)
 }
 
-/** "subject invoice for March. hi sam ..." / "subject: x ... body: ..." -> the subject and the rest. No clear break, no subject. */
+/** "subject: invoice for March. hi sam ..." / "subject colon x. body: ..." -> the subject and the rest. Only after ":" / "colon", or when a greeting or "body" follows; else it is ordinary speech. */
 export function splitSubject(t: string): { subject: string; rest: string } {
-  const m = /^\s*subject(?: line)?\b(?!\s+to\b)(\s*[:,–-])?\s*(.{1,80}?)(?:\s*[.!?]+\s+|\s+body\s*[:.,]\s*)(\S.*)$/is.exec(t)
+  const m = /^\s*subject(?: line)?\b(?:\s*(:)|\s+colon\b[:,.]?)?\s*(.{1,80}?)(?:\s*[.!?]+\s+|(\s+body\s*[:.,]\s*))(\S.*)$/is.exec(t)
   const subject = m ? cleanSubject(m[2]) : ''
-  return m && subject && (m[1] || words(m[2]) <= 10) ? { subject, rest: m[3].trim() } : { subject: '', rest: t }
+  const ok = m && subject && (m[3] || /^(?:hi|hey|hello|hiya|dear|good (?:morning|afternoon|evening)|body)\b/i.test(m[4]) || m[1] || /^\s*subject(?: line)?\s+colon/i.test(t))
+  return ok ? { subject, rest: m[4].trim() } : { subject: '', rest: t }
 }
 
 /** Fallback when no AI subject: the first clause of the message body (greeting skipped), 6 words at most. */

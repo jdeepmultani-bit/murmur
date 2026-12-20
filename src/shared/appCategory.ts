@@ -9,7 +9,7 @@ const RULES: [AppCategory, RegExp][] = [
 // Web apps inside a browser are told apart by the window title, e.g. "Inbox (3) - me@gmail.com - Gmail"
 const BROWSER = /chrome|msedge|brave|firefox|opera|vivaldi|arc|zen|librewolf|waterfox/
 const WEB: [AppCategory, RegExp][] = [
-  ['email', /\bgmail\b|\b(?:mail|inbox|new message|compose|reply)\b.*\boutlook\b|\boutlook\b.*\b(?:mail|inbox)\b|[-–|]\s*outlook$|outlook\.(?:com|office)|\byahoo mail\b|\bproton ?mail\b|\bzoho mail\b|\bicloud mail\b|\bfastmail\b|\bmail\b.*(?:\bnew message\b|\bcompose\b|\breply\b|\bre:|\bfw:|\bfwd:)|(?:\bnew message\b|\bcompose\b|\breply\b|^re:|^fw:|^fwd:).*\bmail\b/],
+  ['email', /[-–|]\s*gmail$|\b(?:mail|inbox|new message|compose|reply)\b.*\boutlook\b|\boutlook\b.*\b(?:mail|inbox)\b|[-–|]\s*outlook$|outlook\.(?:com|office)|\byahoo mail\b|\bproton ?mail\b|\bzoho mail\b|\bicloud mail\b|\bfastmail\b|\bmail\b.*(?:\bnew message\b|\bcompose\b|\breply\b|\bre:|\bfw:|\bfwd:)|(?:\bnew message\b|\bcompose\b|\breply\b|^re:|^fw:|^fwd:).*\bmail\b/],
   ['personal', /whatsapp|messenger|telegram|discord|instagram|signal/],
   ['work', /slack|microsoft teams|notion|linear|asana|trello|jira/]
 ]
@@ -27,12 +27,9 @@ export function categoryOf(exe: string, title = ''): AppCategory {
 
 export const isChat = (exe: string, title = ''): boolean => CHAT.test(BROWSER.test(exe.toLowerCase()) ? title.toLowerCase() : exe.toLowerCase())
 
-// Subject box is one Shift+Tab before the body only here: Outlook (classic olk/outlook.exe, not Windows Mail) and Gmail in a browser
-export const hasSubjectBox = (exe: string, title = ''): boolean => {
-  const e = exe.toLowerCase()
-  if (categoryOf(exe, title) !== 'email') return false
-  return BROWSER.test(e) ? /\bgmail\b|\boutlook\b/i.test(title) : /^(?:outlook|olk)\.exe$/.test(e)
-}
+// A NEW compose window (title still the placeholder) in Outlook or Gmail: the subject box is one Shift+Tab before the body. Replies and anything else: no.
+export const hasSubjectBox = (exe: string, title = ''): boolean =>
+  subjectEmpty(exe, title) && (BROWSER.test(exe.toLowerCase()) ? /\bgmail\b|\boutlook\b/i.test(title) : /^(?:outlook|olk)\.exe$/i.test(exe))
 
-// Compose windows still showing their placeholder title have an empty subject; any other title means "present or unknown"
-export const subjectEmpty = (exe: string, title = ''): boolean => categoryOf(exe, title) === 'email' && /^(?:new message|new mail|untitled - message|\(no subject\))/i.test(title.trim())
+// Compose windows still showing their placeholder title have an empty subject; any other title (RE:, FW:, a real subject) means "present or unknown"
+export const subjectEmpty = (exe: string, title = ''): boolean => categoryOf(exe, title) === 'email' && /^(?:new message|new mail|untitled - message|\(no subject\)|write: \(no subject\))/i.test(title.trim())

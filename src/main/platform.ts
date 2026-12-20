@@ -126,10 +126,12 @@ export function insertText(text: string, keep = true, subject = ''): Promise<voi
       uIOhook.keyTap(UiohookKey.Tab)
       await sleep(150)
     }
-    await clipboard.writeText(text)
-    uIOhook.keyTap(UiohookKey.V, [mod])
-    await sleep(keep ? 150 : 350) // Electron/Chromium apps read the clipboard asynchronously
-    if (keep || (await clipboard.readText()) !== text) return // kept on purpose, or something else wrote the clipboard meanwhile: leave it
+    if (text) {
+      await clipboard.writeText(text)
+      uIOhook.keyTap(UiohookKey.V, [mod])
+      await sleep(keep ? 150 : 350) // Electron/Chromium apps read the clipboard asynchronously
+    }
+    if (keep || (await clipboard.readText()) !== (text || subject)) return // kept on purpose, or something else wrote the clipboard meanwhile: leave it
     if (saved.length) await clipboard.write(saved).catch(() => clipboard.clear())
     else clipboard.clear()
   })
@@ -139,9 +141,12 @@ export function insertText(text: string, keep = true, subject = ''): Promise<voi
 /** Email with a subject: Gmail/Outlook get it in the subject box (only if the window is still the one dictation started in), everywhere else it is the first line. */
 export function insertEmail(text: string, subject: string, app: string, title: string, keep = true): Promise<void> {
   if (!subject) return insertText(text, keep)
-  if (hasSubjectBox(app, title) && foregroundApp() === app && foregroundTitle() === title) return insertText(text, keep, subject)
+  if (sameNewCompose(app, title)) return insertText(text, keep, subject)
   return insertText(`Subject: ${subject}\n\n${text}`, keep)
 }
+/** After the body is in: fills the empty subject box of a new compose window and returns to the body. Does nothing if the window changed. */
+export const insertSubject = (subject: string, app: string, title: string, keep = true): Promise<void> => (sameNewCompose(app, title) ? insertText('', keep, subject) : Promise.resolve())
+const sameNewCompose = (app: string, title: string) => hasSubjectBox(app, title) && foregroundApp() === app && foregroundTitle() === title
 
 const KEY_NAME = new Map<number, string>()
 for (const [name, code] of Object.entries(UiohookKey)) if (!KEY_NAME.has(code as number)) KEY_NAME.set(code as number, name)

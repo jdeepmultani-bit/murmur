@@ -1,8 +1,8 @@
 import { clipboard } from 'electron'
 import { cleanupWithStats, resolveStyle, type CleanupStats } from '../shared/cleanup'
 import { PushToTalk } from '../shared/hotkeyMachine'
-import { categoryOf, isChat, subjectEmpty } from '../shared/appCategory'
-import { fallbackSubject, splitSubject } from '../shared/layout'
+import { categoryOf, hasSubjectBox, isChat } from '../shared/appCategory'
+import { cleanSubject, fallbackSubject, splitSubject } from '../shared/layout'
 import { GroqError, groqClean, groqSubject, groqTranscribe, warmGroq } from './groq'
 import { safeEdit } from '../shared/aiGuard'
 import { addHistory, db } from './store'
@@ -10,7 +10,7 @@ import { joinSegments } from './stt'
 import { activeVaultTerms } from '../shared/vaultTerms'
 import { mergeSnippets } from '../shared/vaultSnippets'
 import { dropPhantomThanks } from '../shared/phantom'
-import { foregroundApp, foregroundTitle, insertEmail, keysDown } from './platform'
+import { foregroundApp, foregroundTitle, insertEmail, insertSubject, keysDown } from './platform'
 import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
 import { showDash, toOverlay } from './windows'
 
@@ -114,7 +114,7 @@ export function cancel(): void {
 
 // No whisper prompt: a comma list of vocabulary/vault terms made whisper copy its Title Case and invent text (benchmark on the user's own audio: WER 22% -> 14%, invented-text clips 11 -> 2). Vocabulary is applied after transcription instead.
 
-async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats; subject: string }> {
+async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats; subject: string; email: boolean }> {
   const s = db.settings
   const vault = s.vaultSync ? activeVaultTerms(db.vault.terms, s.vaultHidden, s.vocabulary, s.replacements.map((r) => r.to)) : []
   if (s.groqFormat) warmGroq()
@@ -129,7 +129,7 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
   const key = groqKey()
   // 4 words or fewer: nothing for the AI to restructure, the rules are instant
   const ai =s.groqFormat && key && tr.text.trim().split(/\s+/).length > 4 ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => logTo('timing.log', `ai ${why}`)) : null
-  const { text, stats: fx } = cleanupWithStats(ai ?? tr.text, {
+  const o = {
     language: tr.language,
     british: s.british,
     rewrite: s.rewrite,
@@ -141,9 +141,17 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
     lists: s.lists === 'auto' || (s.lists === 'autoNoChat' && !isChat(exe, title)),
     email,
     name: s.userName
-  })
-  const subject = sp.subject || (email && text && subjectEmpty(exe, title) ? ((key && (await groqSubject(text, key))) || fallbackSubject(text)) : '')
-  return { raw, text, fx, subject }
+  }
+  const { text, stats: fx } = cleanupWithStats(ai ?? tr.text, o)
+  const subject = sp.subject ? cleanSubject(cleanupWithStats(sp.subject, { ...o, email: false, lists: false }).text) : '' // same dictionary and filler rules as the body
+  return { raw, text, fx, subject, email }
+}
+
+/** Fills an empty subject box once the body is in. Groq sees the text only when AI formatting is on; otherwise the rule fallback is used. */
+async function autoSubject(id: number, text: string, app: string, title: string): Promise<void> {
+  const key = groqKey()
+  const subject = (db.settings.groqFormat && key && (await groqSubject(text, key))) || fallbackSubject(text)
+  if (subject && id === S.sessionId && S.phase === 'idle') await insertSubject(subject, app, title, db.settings.keepClipboard).catch(() => {})
 }
 
 const wordCount = (t: string) => (t.match(/[\p{L}\p{N}]+/gu) ?? []).length
@@ -160,7 +168,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     const parts = await Promise.all(S.pre)
     if (parts.includes(null)) throw new Error('Transcription failed')
     prefix = parts.join(' ')
-    const { raw, text, fx, subject } = await transcribeAndClean(audio, mime, S.targetApp, prefix, S.targetTitle)
+    const { raw, text, fx, subject, email } = await transcribeAndClean(audio, mime, S.targetApp, prefix, S.targetTitle)
     if (id !== S.sessionId) return // cancelled while transcribing
     if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
     if (!text) return void toOverlay('empty')
@@ -171,6 +179,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     if (via === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
     else toOverlay('done')
     pushState()
+    if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle) // after the paste: never delays typing
   } catch (e) {
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
     S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, prefix }
@@ -185,10 +194,10 @@ export async function retry(): Promise<{ ok: boolean; error?: string; text?: str
   if (!S.failed) return { ok: false, error: 'Nothing to retry' }
   try {
     const f = S.failed
-    const { raw, text, fx } = await transcribeAndClean(f.audio, f.mime, f.app, f.prefix, f.title)
+    const { raw, text, fx, subject } = await transcribeAndClean(f.audio, f.mime, f.app, f.prefix, f.title)
     S.failed = null
     if (text) {
-      await clipboard.writeText(text)
+      await clipboard.writeText(subject ? `Subject: ${subject}\n\n${text}` : text)
       addHistory({ id: `${Date.now()}-r`, at: Date.now(), raw, text, app: f.app, words: wordCount(text), durationMs: f.durationMs }, fx)
     }
     pushState()
