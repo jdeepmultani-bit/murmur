@@ -42,8 +42,8 @@ export function Icon({ name, size = 18, stroke = 1.8 }: { name: keyof typeof P |
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-label="Murmur">
-      <rect width="64" height="64" rx="10" style={{ fill: 'var(--accent, #963c24)' }} />
-      <path style={{ fill: 'var(--on-accent, #fff)' }} d="M11 34h6v7h-6zM20 27h6v14h-6zM29 19h6v22h-6zM38 23h6v18h-6zM47 30h6v11h-6z" />
+      <rect width="64" height="64" rx="13" style={{ fill: 'var(--accent, #20533f)' }} />
+      <path style={{ fill: 'var(--on-accent, #fff)' }} d="M10 32a3 3 0 0 1 3-3h5l4-12a3.2 3.2 0 0 1 6.1.1l8 22 3.4-9.1a3 3 0 0 1 2.8-2H51a3 3 0 0 1 0 6h-6.7l-5.1 14a3.2 3.2 0 0 1-6 0l-8-22-2.4 7a3 3 0 0 1-2.8 2h-7a3 3 0 0 1-3-3z" />
     </svg>
   )
 }

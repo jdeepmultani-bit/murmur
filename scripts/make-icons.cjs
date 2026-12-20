@@ -3,8 +3,6 @@ const { app, BrowserWindow } = require('electron')
 const fs = require('fs'), path = require('path')
 app.commandLine.appendSwitch('force-device-scale-factor', '1')
 const out = (f) => path.join(__dirname, '../resources', f)
-// the same mark on a 16 px grid (bars 2 px wide, 1 px apart): lands on whole pixels at 16 and 32 px, so the tray icon stays crisp
-const SMALL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="2.5" fill="#963c24"/><path fill="#fff" d="M1 9h2v2H1zM4 7h2v4H4zM7 5h2v6H7zM10 6h2v5h-2zM13 8h2v3h-2z"/></svg>'
 async function render(svg, size) {
   const w = new BrowserWindow({ width: size, height: size, show: false, transparent: true, frame: false, useContentSize: true, webPreferences: { offscreen: true } })
   await w.loadURL('data:text/html,' + encodeURIComponent(`<style>html,body{margin:0;background:transparent;overflow:hidden}</style><img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" width="${size}" height="${size}">`))
@@ -30,7 +28,7 @@ const ico = (pngs) => { // ICONDIR + one ICONDIRENTRY per PNG, PNG data after th
 app.on('window-all-closed', () => {}) // keep running between renders
 app.whenReady().then(async () => {
   const svg = fs.readFileSync(out('icon.svg'), 'utf8')
-  const make = (size) => render(size <= 32 && size !== 24 ? SMALL : svg, size).then((png) => [size, png])
+  const make = (size) => render(svg, size).then((png) => [size, png])
   fs.writeFileSync(out('icon.png'), (await make(512))[1])
   fs.writeFileSync(out('tray.png'), (await make(32))[1])
   const pngs = []
