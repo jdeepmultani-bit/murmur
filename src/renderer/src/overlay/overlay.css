@@ -128,6 +128,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 .stage.dock-left .tiplabel { right: auto; left: calc(100% + 10px); }
 .stage.dock-top, .stage.dock-bottom { flex-direction: column-reverse; justify-content: flex-end; align-items: center; padding: 3px 0 0; gap: 6px; --sx: 0px; --sy: -6px; --line-w: var(--idle-l); --line-h: var(--idle-w); }
 .stage.dock-bottom { flex-direction: column; padding: 0 0 3px; --sy: 6px; }
+.stage.dock-top { padding-top: 9px; } /* Sir: a touch lower than the very top, clear of the title bars */
 .dock-top .dock, .dock-bottom .dock { min-width: var(--hit-l); min-height: var(--hit-w); justify-content: center; } /* centred, so the notes button past the mic stays inside the hit zone */
 .dock-top .dock:has(.shape.hover), .dock-top .dock:has(.shape.pill), .dock-bottom .dock:has(.shape.hover), .dock-bottom .dock:has(.shape.pill) { min-width: 100px; min-height: 34px; }
 .dock-top .shape, .dock-bottom .shape { width: var(--l); height: var(--t); }
