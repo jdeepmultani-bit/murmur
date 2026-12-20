@@ -173,9 +173,9 @@ export function onAudio(id: string, bytes: Uint8Array): void {
   } catch { /* disk full or locked: the notes carry on without audio */ }
 }
 
-export function readAudio(id: string): Uint8Array | null {
+export async function readAudio(id: string): Promise<Uint8Array | null> {
   const f = audioFile(id)
-  try { return f && db.meetings.find((x) => x.id === id)?.audioPath ? fs.readFileSync(f) : null } catch { return null }
+  try { return f && db.meetings.find((x) => x.id === id)?.audioPath ? await fs.promises.readFile(f) : null } catch { return null }
 }
 
 /** Deletes only the audio; the notes stay. */
@@ -189,11 +189,11 @@ export function deleteAudio(id: string): void {
   deps.push()
 }
 
-/** Ticks or unticks one action item of a saved note. */
-export function setActionDone(id: string, index: number, done: boolean): void {
+/** Ticks or unticks one action item of a saved note; the text must match so a list that changed meanwhile is not mis-ticked. */
+export function setActionDone(id: string, index: number, text: string, done: boolean): void {
   const m = validId(id) ? db.meetings.find((x) => x.id === id) : undefined
-  const a = m?.summary?.actions[index]
-  if (!m || !a || typeof done !== 'boolean') return
+  const a = Number.isInteger(index) && index >= 0 ? m?.summary?.actions[index] : undefined
+  if (!m || !a || a.text !== text || typeof done !== 'boolean') return
   if (done) a.done = true
   else delete a.done
   saveMeeting(m)

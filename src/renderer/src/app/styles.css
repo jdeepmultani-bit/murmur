@@ -3,27 +3,26 @@
    data-theme / data-look are set on <html> by App.tsx (the OS theme is resolved by Electron's nativeTheme). */
 :root {
   color-scheme: light;
-  --canvas:#eaeef0;--paper:#f8faf9;--chrome:#eff2f3;--sidebar:#eef1f2;--field:#f3f5f5;--desktop:#e5eaec;--soft:#e9edef;--line:#cdd6da;--control:#74848c;--text:#19252c;--muted:#4e5c64;--accent:#963c24;--on-accent:#ffffff;--tint:#f5e6df;--pill:#252f35;--pill-ink:#f4f8f8;--pill-button:#4d5b62;--pill-wave:#f0a488;
-  --small-size:12px;--body-size:14px;--sub-size:16px;--title-size:26px;--stat-size:28px;--section-size:33px;--meet-size:35px;--headline-size:54px;--brand-size:110px;
+  --paper:#f8faf9;--chrome:#eff2f3;--sidebar:#eef1f2;--field:#f3f5f5;--soft:#e9edef;--line:#cdd6da;--control:#74848c;--text:#19252c;--muted:#4e5c64;--accent:#963c24;--on-accent:#ffffff;--tint:#f5e6df;
+  --small-size:12px;--body-size:14px;--sub-size:16px;--title-size:26px;--stat-size:28px;--meet-size:35px;--headline-size:54px;
   --display:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
-  --font-display:var(--display);
-  --radius:5px;--shell-radius:8px;--rail:168px;--meet-rail:198px;--gutter:40px;--detail-gutter:23px;--brand-weight:780;--headline-weight:740;--meeting-head:var(--paper);--meeting-list:var(--field);--player:var(--chrome);
+  --radius:5px;--rail:168px;--meet-rail:198px;--gutter:40px;--detail-gutter:23px;--headline-weight:740;--meeting-head:var(--paper);--meeting-list:var(--field);--player:var(--chrome);
   --ok:#1b6a3b;--err:#a3281b;
   --sans:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas:#191f24;--paper:#222a30;--chrome:#293239;--sidebar:#252e35;--field:#272f36;--desktop:#2e3941;--soft:#303b44;--line:#43515b;--control:#85949d;--text:#f0f3f4;--muted:#b9c6cc;--accent:#f2a78e;--on-accent:#3d211a;--tint:#4a352f;--pill:#161d21;--pill-ink:#f5f8f8;--pill-button:#4d5b62;--pill-wave:#f2a78e;
+  --paper:#222a30;--chrome:#293239;--sidebar:#252e35;--field:#272f36;--soft:#303b44;--line:#43515b;--control:#85949d;--text:#f0f3f4;--muted:#b9c6cc;--accent:#f2a78e;--on-accent:#3d211a;--tint:#4a352f;
   --ok:#82d3a0;--err:#ff9f93;
 }
 [data-look="field"] {
-  --canvas:#ebe8f0;--paper:#f8f7fa;--chrome:#f1eef5;--sidebar:#efebf4;--field:#f5f2f8;--desktop:#e6e0ed;--soft:#ece7f0;--line:#d6cfdf;--control:#84788e;--text:#202823;--muted:#505951;--accent:#20533f;--on-accent:#ffffff;--tint:#e0eee6;--pill:#23352d;--pill-ink:#f3faf5;--pill-button:#465e52;--pill-wave:#99d8b5;
-  --small-size:12px;--body-size:13px;--sub-size:16px;--title-size:25px;--stat-size:27px;--section-size:34px;--meet-size:37px;--headline-size:56px;--brand-size:104px;
+  --paper:#f8f7fa;--chrome:#f1eef5;--sidebar:#efebf4;--field:#f5f2f8;--soft:#ece7f0;--line:#d6cfdf;--control:#84788e;--text:#202823;--muted:#505951;--accent:#20533f;--on-accent:#ffffff;--tint:#e0eee6;
+  --small-size:12px;--body-size:13px;--sub-size:16px;--title-size:25px;--stat-size:27px;--meet-size:37px;--headline-size:56px;
   --display:Georgia,"Times New Roman",serif;
-  --radius:5px;--shell-radius:10px;--rail:176px;--meet-rail:212px;--gutter:34px;--detail-gutter:20px;--brand-weight:670;--headline-weight:400;--meeting-head:var(--field);--meeting-list:var(--sidebar);--player:var(--field);
+  --radius:5px;--rail:176px;--meet-rail:212px;--gutter:34px;--detail-gutter:20px;--headline-weight:400;--meeting-head:var(--field);--meeting-list:var(--sidebar);--player:var(--field);
 }
 [data-look="field"][data-theme="dark"] {
-  --canvas:#1b1922;--paper:#24222a;--chrome:#2b2833;--sidebar:#2b2733;--field:#2b2831;--desktop:#322e3b;--soft:#33303b;--line:#494451;--control:#877e92;--text:#f1edf4;--muted:#c2bac8;--accent:#a5dbba;--on-accent:#163426;--tint:#283d35;--pill:#1a251f;--pill-ink:#ebf7ef;--pill-button:#486256;--pill-wave:#a5dbba;
+  --paper:#24222a;--chrome:#2b2833;--sidebar:#2b2733;--field:#2b2831;--soft:#33303b;--line:#494451;--control:#877e92;--text:#f1edf4;--muted:#c2bac8;--accent:#a5dbba;--on-accent:#163426;--tint:#283d35;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -68,7 +67,8 @@ svg { flex: none; }
 .paused .statusDot { background: transparent; }
 .content { min-width: 0; min-height: 0; overflow: auto; padding: 34px var(--gutter) 48px; background: var(--paper); }
 .content.home { padding-top: 40px; }
-.content.notes { padding: 0; overflow: hidden; }
+.content.notes { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.content.notes > .banner { margin: 12px 16px; flex: none; max-width: none; }
 .page { max-width: 960px; display: grid; gap: 24px; align-content: start; }
 .page.tight { gap: 0; }
 .page.tight .pageHead { margin-bottom: 22px; }
@@ -304,11 +304,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .hourLabels { grid-column: 2; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .gTick { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
 
-/* ---- notetaker (restyled for the tokens; the Notetaker screen is being redesigned separately) */
-@keyframes ntBlink { 50% { opacity: .3; } }
 @keyframes pulse { 50% { opacity: .55; } }
+@media (max-height: 660px) { .side { gap: 14px; padding-top: 16px; } .navItem { min-height: 30px; padding-block: 3px; } .sideStatus .netNote { display: none; } }
 @media (max-width: 1000px) {
-  .ntCols { grid-template-columns: 1fr; } .ntList2 { position: static; max-height: none; }
   .settingsGrid, .preview { grid-template-columns: 1fr; }
   .signal { display: none; }
   .statVal { font-size: 22px; }

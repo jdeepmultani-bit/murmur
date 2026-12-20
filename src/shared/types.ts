@@ -14,7 +14,7 @@ export interface Settings {
   threads: number // whisper.cpp CPU threads
   settingsV: number // one-time migrations done (2 = threads default)
   british: boolean
-  rewrite: boolean // off: only capitals, punctuation and um/uh change. on: also British spelling, spoken corrections, repeated-word collapse
+  rewrite: boolean // gates British spelling, soft fillers ("you know", "like") and repeated-word collapse. Off: those stay; capitals, punctuation, um/uh and spoken corrections ("scratch that") always apply
   styles: Record<'personal' | 'work' | 'email' | 'other', Style>
   vocabulary: string[]
   replacements: Replacement[]

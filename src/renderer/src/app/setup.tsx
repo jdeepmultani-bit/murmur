@@ -36,7 +36,7 @@ const STEP: Record<string, string> = { checking: 'Checking…', downloading: 'Do
 
 /** Which engine is in charge now. */
 export const activeChoice = (st: Settings): Choice => (st.engineMode === 'groq' || st.engineMode === 'groqThenLocal' ? 'groq' : st.localModel)
-export const switchTo = (mode: Settings['engineMode'], model: 'turbo' | 'small' | null) => void api.invoke('engine:switch', { mode, model })
+const switchTo = (mode: Settings['engineMode'], model: 'turbo' | 'small' | null) => void api.invoke('engine:switch', { mode, model })
 
 function ModelStatus({ s, id }: { s: AppState; id: 'turbo' | 'small' }) {
   const d = s.setup.download
@@ -59,7 +59,7 @@ function ModelStatus({ s, id }: { s: AppState; id: 'turbo' | 'small' }) {
 
 const link = (url: string) => void api.invoke('open:url', url)
 /** Step by step: getting a free Groq key. Links open in the browser. */
-export function GroqHowTo() {
+function GroqHowTo() {
   return (
     <ol className="howTo">
       <li>
@@ -84,7 +84,7 @@ export function GroqHowTo() {
   )
 }
 
-export function GroqKey({ s, update }: { s: AppState; update: Update }) {
+function GroqKey({ s, update }: { s: AppState; update: Update }) {
   const [k, setK] = useState('')
   const saved = s.settings.groqKey === 'set'
   return (

@@ -84,7 +84,7 @@ export function registerIpc(): void {
   ipcMain.handle('notes:delete', (_e, id: string) => removeMeeting(id))
   ipcMain.handle('notes:save', (_e, id: string) => saveToVault(id))
   ipcMain.handle('notes:ask', (_e, id: string, question: string) => askMeeting(id, question, groqKey()))
-  ipcMain.handle('notes:actionDone', (_e, id: string, i: number, done: boolean) => setActionDone(id, i, done))
+  ipcMain.handle('notes:actionDone', (_e, id: string, i: number, text: string, done: boolean) => setActionDone(id, i, text, done))
   ipcMain.handle('notes:audioGet', (_e, id: string) => readAudio(id))
   ipcMain.handle('notes:audioDelete', (_e, id: string) => deleteAudio(id))
   // audio and transcript text are only accepted from the overlay recorder, never from another page

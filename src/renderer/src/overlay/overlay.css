@@ -1,6 +1,6 @@
 /* sizes: retune the whole overlay here (exact sizes from the Murmur 2.0 mocks) */
 :root {
-  --pill-w: 28px; --pill-l: 96px; --pill-l-busy: 52px; --busy-w: 16px; /* recording pill thickness / length; processing is a short thin capsule */
+  --pill-w: 28px; --pill-l: 96px; --pill-l-busy: 58px; --busy-w: 24px; /* recording pill thickness / length; processing is a short capsule holding the X and a slider track */
   --idle-w: 6px; --idle-l: 36px; --done-a: 24px; --done-b: 18px;
   --btn: 18px; --bar: 2px; --bar-gap: 2px; --bar-max: 17px; --bar-min: .2; /* 11 bars x 2 px + 10 gaps = the mock's 42 px wave */
   --tool-w: 24px; --mic-l: 40px; /* hover tools: mic capsule is as wide as the round notes button but taller */
@@ -8,10 +8,10 @@
   --soft: cubic-bezier(.22, 1, .36, 1); --ease: cubic-bezier(.2, .7, .2, 1);
 }
 /* pill colours per look and theme; Overlay.tsx sets data-look / data-theme on .stage */
-.stage { --pill: #252f35; --pill-ink: #f4f8f8; --pill-button: #4d5b62; --pill-wave: #f0a488; } /* Copper Ink, light */
-.stage[data-theme="dark"] { --pill: #161d21; --pill-ink: #f5f8f8; --pill-button: #4d5b62; --pill-wave: #f2a78e; }
-.stage[data-look="field"] { --pill: #23352d; --pill-ink: #f3faf5; --pill-button: #465e52; --pill-wave: #99d8b5; } /* Field Notes, light */
-.stage[data-look="field"][data-theme="dark"] { --pill: #1a251f; --pill-ink: #ebf7ef; --pill-button: #486256; --pill-wave: #a5dbba; }
+.stage { --pill: #252f35; --pill-ink: #f4f8f8; --pill-button: #4d5b62; --pill-wave: #f0a488; --pill-err: #ff9f93; } /* Copper Ink, light */
+.stage[data-theme="dark"] { --pill: #161d21; --pill-ink: #f5f8f8; --pill-button: #4d5b62; --pill-wave: #f2a78e; --pill-err: #ff9f93; }
+.stage[data-look="field"] { --pill: #23352d; --pill-ink: #f3faf5; --pill-button: #465e52; --pill-wave: #99d8b5; --pill-err: #ffa89c; } /* Field Notes, light */
+.stage[data-look="field"][data-theme="dark"] { --pill: #1a251f; --pill-ink: #ebf7ef; --pill-button: #486256; --pill-wave: #a5dbba; --pill-err: #ffa39a; }
 
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; background: transparent; overflow: hidden; user-select: none; }
@@ -32,7 +32,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 .label.on { opacity: 1; transform: none; }
 .label:not(.on) { display: none; }
 .label { white-space: normal; max-width: 220px; text-align: center; border-radius: 14px; line-height: 1.25; }
-.label.err { box-shadow: inset 0 0 0 1px var(--pill-wave); }
+.label.err { color: var(--pill-err); box-shadow: inset 0 0 0 1px var(--pill-err); }
 
 .dock { display: flex; align-items: center; justify-content: flex-end; min-width: var(--hit-w); min-height: var(--hit-l); }
 /* idle hover zone stays small so it does not cover scrollbars at the screen edge; it widens only once the tools or pill are shown */
@@ -66,12 +66,13 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
   display: flex; flex-direction: column; align-items: center; justify-content: space-between; isolation: isolate;
   animation: grow .3s ease-out; transition: height .3s ease-out, width .3s ease-out;
 }
-.pill.processing { height: var(--pill-l-busy); width: var(--busy-w); justify-content: center; padding: 0; }
-.pill.processing .pbtn { display: none; }
+.pill.processing { height: var(--pill-l-busy); width: var(--busy-w); justify-content: center; gap: 6px; padding: calc((var(--busy-w) - var(--btn)) / 2) 0; }
+.pill.processing .finish { display: none; } /* only the tick hides: cancel stays reachable */
 .pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pill); }
 .pill > * { position: relative; }
 
-.pbtn { width: var(--btn); height: var(--btn); border-radius: 50%; transition: background .25s ease-out, opacity .25s ease-out; }
+.pbtn { position: relative; width: var(--btn); height: var(--btn); border-radius: 50%; transition: background .25s ease-out, opacity .25s ease-out; }
+.pbtn::after { content: ''; position: absolute; inset: -3px; } /* 24 px hit area, same look */
 .cancel { background: var(--pill-button); color: var(--pill-ink); }
 .cancel:hover { filter: brightness(1.15); }
 .finish { background: var(--pill-ink); color: var(--pill); }
@@ -114,7 +115,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 .dock-top .tiplabel { right: auto; top: calc(100% + 8px); }
 .dock-bottom .tiplabel { right: auto; bottom: calc(100% + 8px); }
 .dock-top .pill, .dock-bottom .pill { width: var(--pill-l); height: var(--pill-w); flex-direction: row; padding: 0 calc((var(--pill-w) - var(--btn)) / 2); }
-.dock-top .pill.processing, .dock-bottom .pill.processing { width: var(--pill-l-busy); height: var(--busy-w); padding: 0; }
+.dock-top .pill.processing, .dock-bottom .pill.processing { width: var(--pill-l-busy); height: var(--busy-w); padding: 0 calc((var(--busy-w) - var(--btn)) / 2); }
 .dock-top .wave, .dock-bottom .wave { flex-direction: row; height: 100%; width: auto; }
 .dock-top .wave span, .dock-bottom .wave span { width: var(--bar); height: var(--bar-max); transform: scaleY(var(--s)); }
 .dock-top .track, .dock-bottom .track { width: 24px; height: 2px; }

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { comboLabel } from '../../../shared/hotkeyMachine'
 import { notesMarkdown, speakerLabel, stamp, summarise } from '../../../shared/notes'
-import type { AppState, Meeting } from '../../../shared/types'
+import type { AppState, Meeting, NotesSummary } from '../../../shared/types'
 import { api, meetingAsk } from '../api'
 import { Icon } from '../icons'
+import { arrowNav } from './ui'
 import './notetaker.css'
 
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
@@ -12,14 +13,14 @@ const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-
 const mins = (m: Meeting) => (m.endedAt ? Math.max(1, Math.round((m.endedAt - m.startedAt) / 60000)) : 0)
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-function useNow(on: boolean): number {
+/** The ticking clock lives here so only this text re-renders each second. */
+function Elapsed({ start }: { start: number }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
-    if (!on) return
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
-  }, [on])
-  return now
+  }, [])
+  return <>{stamp(now - start)}</>
 }
 
 const Chevron = () => (
@@ -33,8 +34,7 @@ function hl(text: string, q: string) {
   return text.split(new RegExp(`(${esc(q)})`, 'ig')).map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))
 }
 
-function NotesTab({ m }: { m: Meeting }) {
-  const sm = useMemo(() => m.summary ?? summarise(m.transcript), [m])
+function NotesTab({ m, sm }: { m: Meeting; sm: NotesSummary }) {
   const topics = m.topics ?? []
   const people = Object.values(m.speakers ?? {})
   const lists: [string, string[]][] = [['Decisions', sm.decisions], ['Open questions', sm.questions]]
@@ -54,7 +54,7 @@ function NotesTab({ m }: { m: Meeting }) {
       {topics.length > 0 && (
         <>
           <h4>Topics</h4>
-          <div className="nxTopics">
+          <div>
             {topics.map((t, i) => (
               <details key={i} className="nxTopic" open={i === 0}>
                 <summary>
@@ -80,6 +80,16 @@ function NotesTab({ m }: { m: Meeting }) {
         <>
           <h4 className="nxAfter">Participants</h4>
           <p className="nxPeople">{people.join(', ')}</p>
+        </>
+      )}
+      {sm.terms.length > 0 && (
+        <>
+          <h4 className="nxAfter">Key terms</h4>
+          <ul className="nxTerms">
+            {sm.terms.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
         </>
       )}
       {lists.map(([title, items]) =>
@@ -150,15 +160,15 @@ function TranscriptTab({ m, live, seek }: { m: Meeting; live: boolean; seek?: (m
   )
 }
 
-function ActionsTab({ m }: { m: Meeting }) {
-  const acts = m.summary?.actions ?? []
+function ActionsTab({ m, sm }: { m: Meeting; sm: NotesSummary }) {
+  const acts = sm.actions
   return (
     <>
       <h4>Next steps</h4>
       {acts.length ? (
         acts.map((a, i) => (
           <label className="nxCheck" key={i}>
-            <input type="checkbox" checked={!!a.done} onChange={(e) => void api.invoke('notes:actionDone', m.id, i, e.target.checked)} />
+            <input type="checkbox" checked={!!a.done} onChange={(e) => void api.invoke('notes:actionDone', m.id, i, a.text, e.target.checked)} />
             <span>{a.text}</span>
             <small>{[a.owner, a.due].filter(Boolean).join(' · ')}</small>
           </label>
@@ -214,30 +224,54 @@ function AskTab({ m, aiOn }: { m: Meeting; aiOn: boolean }) {
   )
 }
 
-/** Playback of the kept audio plus a talk-time strip per speaker. Words per speaker stand in for talk time (lines only carry a start time). */
-function AudioBar({ m, audio }: { m: Meeting; audio: React.RefObject<HTMLAudioElement | null> }) {
-  const [url, setUrl] = useState('')
+/** Playback of the kept audio plus a talk-time strip per speaker. Words per speaker stand in for talk time (lines only carry a start time).
+ *  The file is read from disk on the first Play or timestamp click, not when the meeting is opened. */
+type AudioCtl = { current: { seek: (ms: number) => void } | null }
+function AudioBar({ m, ctl, onMissing }: { m: Meeting; ctl: AudioCtl; onMissing: () => void }) {
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const loading = useRef<Promise<boolean> | null>(null)
+  const want = useRef<{ s: number; play: boolean } | null>(null) // seek asked for before the browser knew the length
+  const url = useRef('')
+  const alive = useRef(true)
+  const [state, setState] = useState<'idle' | 'ready' | 'missing'>('idle')
   const [playing, setPlaying] = useState(false)
   const [t, setT] = useState(0)
   const [dur, setDur] = useState(Math.max(1, (m.endedAt - m.startedAt) / 1000))
   const [confirm, setConfirm] = useState(false)
   useEffect(() => {
-    let u = ''
-    let gone = false
-    setUrl('')
-    setPlaying(false)
-    setT(0)
-    setConfirm(false)
-    void api.invoke<Uint8Array | null>('notes:audioGet', m.id).then((b) => {
-      if (gone || !b) return
-      u = URL.createObjectURL(new Blob([b as BlobPart], { type: 'audio/webm' }))
-      setUrl(u)
-    })
+    alive.current = true
     return () => {
-      gone = true
-      if (u) URL.revokeObjectURL(u)
+      alive.current = false
+      if (url.current) URL.revokeObjectURL(url.current)
     }
-  }, [m.id])
+  }, [])
+  const load = (): Promise<boolean> =>
+    (loading.current ??= api.invoke<Uint8Array | null>('notes:audioGet', m.id).then((b) => {
+      if (!alive.current || !audio.current) return false
+      if (!b) return (setState('missing'), onMissing(), false)
+      url.current = URL.createObjectURL(new Blob([b as BlobPart], { type: 'audio/webm' }))
+      audio.current.src = url.current
+      setState('ready')
+      return true
+    }))
+  const settle = (a: HTMLAudioElement) => {
+    const w = want.current
+    want.current = null
+    if (!w) return
+    if (w.s >= 0) a.currentTime = w.s
+    if (w.play) void a.play()
+  }
+  /** s < 0 keeps the position; loads first if needed, then seeks and plays */
+  const go = async (s: number, play: boolean) => {
+    if (!(await load()) || !audio.current) return
+    const a = audio.current
+    want.current = { s, play }
+    if (a.readyState >= 1 && isFinite(a.duration)) settle(a)
+  }
+  useEffect(() => {
+    ctl.current = { seek: (ms) => void go(ms / 1000, true) }
+    return () => { ctl.current = null }
+  })
   const strips = useMemo(() => {
     const w = new Map<string, number>()
     for (const l of m.transcript) {
@@ -251,15 +285,18 @@ function AudioBar({ m, audio }: { m: Meeting; audio: React.RefObject<HTMLAudioEl
     // a recorded webm has no length in its header: jump far ahead once so the browser works it out, then rewind
     if (a.duration === Infinity) {
       a.currentTime = 1e101
-      a.ontimeupdate = () => ((a.ontimeupdate = null), (a.currentTime = 0))
-    } else if (a.duration) setDur(a.duration)
+      a.ontimeupdate = () => ((a.ontimeupdate = null), (a.currentTime = 0), settle(a))
+    } else {
+      if (a.duration) setDur(a.duration)
+      settle(a)
+    }
   }
   const fmt = (s: number) => stamp(s * 1000)
+  const ready = state === 'ready'
   return (
     <div className="nxAudio" aria-label="Meeting audio">
       <audio
         ref={audio}
-        src={url || undefined}
         preload="metadata"
         onLoadedMetadata={(e) => on(e.currentTarget)}
         onDurationChange={(e) => isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)}
@@ -269,13 +306,14 @@ function AudioBar({ m, audio }: { m: Meeting; audio: React.RefObject<HTMLAudioEl
         onEnded={() => setPlaying(false)}
       />
       <div className="nxAudioTop">
-        <button className="nxBtn primary nxPlay" aria-label={playing ? 'Pause audio' : 'Play audio'} disabled={!url} onClick={() => (playing ? audio.current?.pause() : void audio.current?.play())}>
+        <button className="nxBtn primary nxPlay" aria-label={playing ? 'Pause audio' : 'Play audio'} disabled={state === 'missing'} onClick={() => (playing ? audio.current?.pause() : void go(-1, true))}>
           <Icon name={playing ? 'pause' : 'play'} size={13} />
         </button>
         <small className="nxNum">
           {fmt(t)} / {fmt(dur)}
         </small>
-        <input type="range" aria-label="Audio position" min={0} max={dur} step={0.1} value={Math.min(t, dur)} disabled={!url} onChange={(e) => audio.current && (audio.current.currentTime = Number(e.target.value))} />
+        {state === 'missing' && <small className="nxErr" role="status">Audio file missing</small>}
+        <input type="range" aria-label="Audio position" min={0} max={dur} step={0.1} value={Math.min(t, dur)} disabled={!ready} onChange={(e) => audio.current && (audio.current.currentTime = Number(e.target.value))} />
         {confirm ? (
           <>
             <button className="nxBtn danger" onClick={() => void api.invoke('notes:audioDelete', m.id)}>
@@ -311,20 +349,16 @@ function Detail({ m, live, vaultOk, aiOn }: { m: Meeting; live: boolean; vaultOk
   const [msg, setMsg] = useState('')
   const [copied, setCopied] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
-  const audio = useRef<HTMLAudioElement | null>(null)
-  useEffect(() => (setMsg(''), setConfirmDel(false), setTab('notes')), [m.id])
+  const ctl: AudioCtl = useRef<AudioCtl['current']>(null)
+  const [noAudio, setNoAudio] = useState(false)
+  useEffect(() => (setMsg(''), setConfirmDel(false), setNoAudio(false), setTab('notes')), [m.id])
+  const sm = useMemo(() => m.summary ?? summarise(m.transcript), [m])
   const save = async () => {
     const r = await api.invoke<{ ok: boolean; path?: string; error?: string }>('notes:save', m.id)
     setMsg(r.ok ? `Saved to ${r.path}` : r.error ?? 'Could not save')
   }
-  const seek = (ms: number) => {
-    const a = audio.current
-    if (!a) return
-    a.currentTime = ms / 1000
-    void a.play()
-  }
   const open = live ? 'transcript' : tab
-  const nActs = m.summary?.actions.length ?? 0
+  const nActs = sm.actions.length
   const tabs: [Tab, string][] = [['notes', 'Notes'], ['transcript', 'Transcript'], ['actions', `Action items (${nActs})`], ['ask', 'Ask AI']]
   return (
     <article className="nxDetail">
@@ -351,23 +385,23 @@ function Detail({ m, live, vaultOk, aiOn }: { m: Meeting; live: boolean; vaultOk
         </p>
         {msg && <p className="nxMeta nxMsg">{msg}</p>}
         {!live && (
-          <div className="nxTabs" role="tablist" aria-label="Meeting views">
+          <div className="nxTabs" role="tablist" aria-label="Meeting views" onKeyDown={arrowNav}>
             {tabs.map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+              <button key={k} id={`nxTab-${k}`} role="tab" aria-selected={tab === k} aria-controls="nxPanel" tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>
                 {label}
               </button>
             ))}
           </div>
         )}
       </header>
-      <section className="nxPane" role="tabpanel">
+      <section className="nxPane" id="nxPanel" role={live ? undefined : 'tabpanel'} aria-labelledby={live ? undefined : `nxTab-${tab}`}>
         {live && <p className="nxHint">Notes are written when you stop. Live transcript is below.{m.backlogSec ? ` Transcribing ${m.backlogSec} s of audio still waiting…` : ''}</p>}
-        {open === 'notes' && <NotesTab m={m} />}
-        {open === 'transcript' && <TranscriptTab m={m} live={live} seek={m.audioPath ? seek : undefined} />}
-        {open === 'actions' && <ActionsTab m={m} />}
+        {open === 'notes' && <NotesTab m={m} sm={sm} />}
+        {open === 'transcript' && <TranscriptTab m={m} live={live} seek={m.audioPath && !noAudio ? (ms) => ctl.current?.seek(ms) : undefined} />}
+        {open === 'actions' && <ActionsTab m={m} sm={sm} />}
         {open === 'ask' && <AskTab key={m.id} m={m} aiOn={aiOn} />}
       </section>
-      {m.audioPath && !live && <AudioBar key={m.id} m={m} audio={audio} />}
+      {m.audioPath && !live && <AudioBar key={m.id} m={m} ctl={ctl} onMissing={() => setNoAudio(true)} />}
     </article>
   )
 }
@@ -375,18 +409,16 @@ function Detail({ m, live, vaultOk, aiOn }: { m: Meeting; live: boolean; vaultOk
 export function Notetaker({ s }: { s: AppState }) {
   const meetings = s.meetings
   const live = meetings.find((m) => !m.endedAt) ?? null
-  const now = useNow(!!live)
   const [q, setQ] = useState('')
   const [sel, setSel] = useState('')
   const needle = q.trim().toLowerCase()
-  const past = meetings.filter((m) => m.endedAt && (!needle || (m.title + ' ' + m.transcript.map((l) => l.text).join(' ')).toLowerCase().includes(needle)))
+  const past = useMemo(() => meetings.filter((m) => m.endedAt && (!needle || (m.title + ' ' + m.transcript.map((l) => l.text).join(' ')).toLowerCase().includes(needle))), [meetings, needle])
   const groups = useMemo(() => {
     const g = new Map<string, Meeting[]>()
     for (const m of past) g.set(day(m.startedAt), [...(g.get(day(m.startedAt)) ?? []), m])
     return [...g]
   }, [past])
   const shown = live && (!sel || sel === live.id) ? live : meetings.find((m) => m.id === sel) ?? past[0] ?? live
-  const elapsed = live ? stamp(now - live.startedAt) : ''
   const vaultOk = !!s.settings.vaultPath
 
   return (
@@ -394,7 +426,7 @@ export function Notetaker({ s }: { s: AppState }) {
       <aside className="nxIndex">
         <h3>Meetings</h3>
         <button className={`nxBtn ${live ? 'danger' : 'primary'} nxRec`} onClick={() => void api.invoke('notes:toggle')}>
-          <Icon name={live ? 'x' : 'rec'} size={14} /> {live ? `Stop notes · ${elapsed}` : 'Start notes'}
+          <Icon name={live ? 'x' : 'rec'} size={14} /> {live ? <>Stop notes · <Elapsed start={live.startedAt} /></> : 'Start notes'}
         </button>
         <p className="nxMuted nxShort">
           {live ? `Taking notes: ${live.app}` : s.settings.meetingDetect ? 'Watching for calls' : 'Call detection is off'}
@@ -414,7 +446,7 @@ export function Notetaker({ s }: { s: AppState }) {
             <strong>
               <i className="nxLive" /> {live.title}
             </strong>
-            <small className="nxNum">Recording · {elapsed}</small>
+            <small className="nxNum">Recording · <Elapsed start={live.startedAt} /></small>
           </button>
         )}
         {groups.map(([d, items]) => (

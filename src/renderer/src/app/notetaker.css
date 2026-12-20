@@ -1,9 +1,9 @@
 /* Notetaker: layout from the Copper Ink / Field Notes mocks. Colours, sizes and fonts come from the shell tokens (--paper, --line, --accent ...); nothing is defined here. */
-.nxRoot { display: grid; grid-template-columns: var(--meet-rail, 198px) minmax(0, 1fr); height: 100%; min-height: 0; overflow: hidden; background: var(--paper); color: var(--text); font-size: var(--body-size); line-height: 1.5; }
+.nxRoot { display: grid; grid-template-columns: var(--meet-rail, 198px) minmax(0, 1fr); flex: 1; height: auto; min-height: 0; overflow: hidden; background: var(--paper); color: var(--text); font-size: var(--body-size); line-height: 1.5; }
 .nxRoot *, .nxRoot *::before, .nxRoot *::after { box-sizing: border-box; }
 .nxRoot h3, .nxRoot h4, .nxRoot p { margin: 0; }
 .nxRoot small { font-size: var(--small-size); color: var(--muted); }
-.nxRoot kbd { border: 1px solid var(--control); background: var(--soft); border-radius: 4px; padding: 1px 5px 2px; font: 600 var(--small-size)/1.2 inherit; white-space: nowrap; }
+.nxRoot kbd { border: 1px solid var(--control); background: var(--soft); border-radius: 4px; padding: 1px 5px 2px; font-size: var(--small-size); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .nxNum, .nxRoot time { font-variant-numeric: tabular-nums; }
 .nxMuted { color: var(--muted); }
 .nxEmpty { padding: 40px; }
@@ -17,7 +17,7 @@
 .nxBtn.small svg { width: 13px; height: 13px; }
 .nxBtn.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 650; }
 .nxBtn.primary:hover { filter: brightness(1.08); }
-.nxBtn.danger { color: var(--accent); border-color: var(--accent); background: var(--tint); font-weight: 650; }
+.nxBtn.danger { color: var(--err); border-color: var(--err); background: color-mix(in srgb, var(--err) 10%, var(--paper)); font-weight: 650; }
 .nxIcon { display: grid; place-items: center; width: 32px; height: 28px; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: var(--radius, 5px); }
 .nxIcon:hover { background: var(--soft); }
 .nxRoot.nxRoot .nxInput { font: inherit; color: var(--text); background: var(--paper); border: 1px solid var(--control); border-radius: var(--radius, 5px); padding: 7px 10px; min-width: 0; width: 100%; }
@@ -54,9 +54,9 @@
 /* right column */
 .nxDetail { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .nxHead { padding: 24px var(--detail-gutter, 23px) 0; flex: none; background: var(--meeting-head, var(--paper)); }
-.nxTitle { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.nxTitle { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .nxTitle h3 { font: var(--headline-weight, 740) var(--meet-size, 35px)/1.09 var(--display); letter-spacing: -.045em; overflow-wrap: anywhere; }
-.nxTools { display: flex; gap: 6px; align-items: center; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.nxTools { margin-left: auto; display: flex; gap: 6px; align-items: center; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 .nxMeta { color: var(--muted); font-size: var(--small-size); margin-top: 5px; font-variant-numeric: tabular-nums; }
 .nxMsg { word-break: break-all; }
 .nxTabs { display: flex; gap: 5px; margin-top: 14px; border-bottom: 1px solid var(--line); }
@@ -69,6 +69,9 @@
 .nxPane .nxGap { margin-bottom: 21px; }
 .nxHint { font-size: var(--small-size); color: var(--muted); margin-bottom: 14px; }
 .nxPeople { color: var(--muted); }
+.nxTerms { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; }
+.nxTerms li { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); font-size: var(--small-size); }
+.nxErr { color: var(--err); font-weight: 600; white-space: nowrap; }
 .nxSummary { margin: 0 0 21px; padding-left: 18px; }
 .nxSummary li { padding-left: 2px; margin-bottom: 5px; }
 .nxSummary li::marker { color: var(--accent); }

@@ -73,7 +73,7 @@ export function App() {
               <small className="muted">
                 {s.settings.paused ? 'Shortcut is off.' : s.settings.handsfreeKeys.length ? <><kbd>{comboLabel(s.settings.handsfreeKeys)}</kbd> to dictate</> : <>Double-tap <kbd>{keyName(s.settings.triggerKey)}</kbd> to dictate</>}
               </small>
-              <small className="muted" title="Murmur makes no network requests. Speech is transcribed on this PC.">
+              <small className="muted netNote" title="Murmur makes no network requests. Speech is transcribed on this PC.">
                 <Icon name="shield" size={13} stroke={1.6} /> Offline · 0 network requests
               </small>
               <button className="btn" onClick={() => update({ paused: !s.settings.paused })}>
@@ -174,7 +174,7 @@ function Onboarding({ s, update }: { s: AppState; update: (p: Partial<Settings>)
           <ul className="privacy">
             <li><b>Where your audio goes:</b> with Graphics card or Processor it never leaves this PC. Only Groq mode sends audio, to Groq.</li>
             <li><b>The mic opens only when you ask</b>, and the line on screen always shows it.</li>
-            <li><b>No AI rewriting.</b> Cleanup is local rules that give the same result every time.</li>
+            <li><b>AI cleanup is off by default.</b> Cleanup is local rules unless you turn on Groq later.</li>
           </ul>
         </>
       )

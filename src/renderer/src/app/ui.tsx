@@ -9,11 +9,24 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
   )
 }
 
+/** Arrow-key handler for a row of tabs or radios (put on the container): Left/Right wrap, Home/End jump; focus moves and the item is chosen. */
+export function arrowNav(e: React.KeyboardEvent<HTMLElement>): void {
+  const i = ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(e.key)
+  if (i < 0) return
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab],[role=radio]')]
+  const at = all.indexOf(document.activeElement as HTMLElement)
+  if (at < 0) return
+  e.preventDefault()
+  const to = all[i === 2 ? 0 : i === 3 ? all.length - 1 : (at + (i ? 1 : -1) + all.length) % all.length]
+  to.focus()
+  to.click()
+}
+
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
   return (
-    <div className="seg" role="radiogroup">
+    <div className="seg" role="radiogroup" onKeyDown={arrowNav}>
       {options.map((o) => (
-        <button key={o.value} role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
+        <button key={o.value} role="radio" aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}

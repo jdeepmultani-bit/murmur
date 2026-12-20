@@ -5,13 +5,13 @@ import { dayStr, streaks } from '../../../shared/insights'
 import { wordDiff } from '../../../shared/diff'
 import { api } from '../api'
 import { Icon } from '../icons'
-import { Card, CommitArea, CommitInput, MicTest, PageHead, Row, Segmented, Toggle } from './ui'
+import { Card, CommitArea, CommitInput, MicTest, PageHead, Row, Segmented, Toggle, arrowNav } from './ui'
 import { EngineSettings, KeyCapture } from './setup'
 
 export type Update = (patch: Partial<Settings>) => void
 interface P { s: AppState; update: Update }
 
-export const KEY_NAMES: Record<string, string> = { CapsLock: 'Caps Lock', CtrlRight: 'Right Ctrl', AltRight: 'Right Alt' }
+const KEY_NAMES: Record<string, string> = { CapsLock: 'Caps Lock', CtrlRight: 'Right Ctrl', AltRight: 'Right Alt' }
 export const keyName = (k: string) => KEY_NAMES[k] ?? k
 const STYLE_OPTS: { value: Style; label: string; sub: string }[] = [
   { value: 'neutral', label: 'Formal', sub: 'Caps + Punctuation' },
@@ -150,7 +150,7 @@ export function Home({ s }: P) {
             <Icon name="history" size={16} stroke={1.6} /> Recent
           </h4>
           <p className="muted">{settings.historyDays === 0 ? 'History is turned off.' : 'Your latest dictations.'}</p>
-          <div className="entries">
+          <div>
             {history.slice(0, 4).map((h) => (
               <Entry key={h.id} h={h} />
             ))}
@@ -218,7 +218,7 @@ export function History({ s, update }: P) {
       {groups.map(([day, hs]) => (
         <section key={day} className="dayGroup">
           <h4 className="dayTitle">{day}</h4>
-          <div className="entries">
+          <div>
             {hs.map((h) => (
               <Entry key={h.id} h={h} showRaw={raw} onLearn={learn} />
             ))}
@@ -450,7 +450,7 @@ export function StylePage({ s, update }: P) {
         </div>
       </Card>
       <Card title="Writing">
-        <Row label="Rewrite words" hint="Off (recommended): only capitals, punctuation and um/uh are fixed, your words never change. On: also applies the options below, 'scratch that' and repeated-word clean-up.">
+        <Row label="Rewrite words" hint="Off (recommended): your words are kept, apart from um/uh and 'scratch that' corrections. On: also removes 'you know' / 'like' fillers and repeated words, and applies British English.">
           <Toggle on={st.rewrite} onChange={(v) => update({ rewrite: v })} label="Rewrite words" />
         </Row>
         <Row label="British English" hint="colour, organise, centre, travelled… needs Rewrite words on.">
@@ -475,13 +475,14 @@ export function StylePage({ s, update }: P) {
         </Row>
       </Card>
       <Card title="Style" desc="Murmur detects the app you are in and writes to match. Nothing to set up.">
-        <div className="styleTabs" role="tablist">
+        <div className="styleTabs" role="tablist" aria-label="App type" onKeyDown={arrowNav}>
           {CATS.map((c) => (
-            <button key={c.id} role="tab" aria-selected={tab === c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>
+            <button key={c.id} id={`styleTab-${c.id}`} role="tab" aria-selected={tab === c.id} aria-controls="stylePanel" tabIndex={tab === c.id ? 0 : -1} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>
               {c.label}
             </button>
           ))}
         </div>
+        <div id="stylePanel" role="tabpanel" aria-labelledby={`styleTab-${tab}`}>
         <div className="styleBanner">
           <h4>{cat.title}</h4>
           <p>{cat.apps}</p>
@@ -494,6 +495,7 @@ export function StylePage({ s, update }: P) {
               <i className="bubble">{bubble(o.value)}</i>
             </button>
           ))}
+        </div>
         </div>
       </Card>
       <Card title="Custom rules" desc="Your own find → replace, run on every dictation. Tick regex for patterns ($1 works in the replacement).">
@@ -702,16 +704,16 @@ export function SettingsPage({ s, update }: P) {
         <Card title="Privacy">
           <ul className="privacy">
             <li>
-              <b>Fully offline.</b> Speech recognition runs on this PC. Audio, transcripts and history never leave it. The only outside connections are the one-off model download, Groq if you switch it on, and an update check you can turn off.
+              <b>Offline in Graphics card and Processor modes.</b> Audio and text stay on this PC. In Groq mode, or with AI cleanup on, the audio or text is sent to Groq. Other connections: the one-off model download and an update check you can turn off.
             </li>
             <li>
-              <b>No AI rewriting.</b> Cleanup, dictionary, snippets and styles are plain rules that give the same result every time.
+              <b>AI cleanup is off by default.</b> Cleanup, dictionary, snippets and styles are plain rules; AI cleanup (Groq) only runs if you turn it on.
             </li>
             <li>
               <b>No hidden recording.</b> The mic opens on your shortcut, shows the recording pill, and closes the moment you stop.
             </li>
             <li>
-              <b>Audio isn’t saved.</b> It's kept in memory only, so a failed dictation can be retried.
+              <b>Audio is kept only if you ask.</b> Dictation audio stays in memory so a failed dictation can be retried. Meeting audio is saved only when Keep audio is on.
             </li>
           </ul>
         </Card>
