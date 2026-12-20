@@ -8,7 +8,7 @@ const API = 'https://api.groq.com/openai/v1'
 export type GroqFail = 'auth' | 'rate' | 'server' | 'network' | 'timeout'
 /** Groq error with a kind; the message never contains the key. */
 export class GroqError extends Error {
-  constructor(public kind: GroqFail, message: string) {
+  constructor(public kind: GroqFail, message: string, public retryAfterSec = 0) {
     super(message)
   }
 }
@@ -27,7 +27,7 @@ export async function groqTranscribe(wav: Uint8Array, key: string): Promise<stri
     throw (e as Error).name === 'TimeoutError' ? new GroqError('timeout', 'Groq timed out') : new GroqError('network', 'Groq unreachable (no internet?)')
   }
   if (r.status === 401 || r.status === 403) throw new GroqError('auth', 'Groq key rejected: update it in Settings')
-  if (r.status === 429) throw new GroqError('rate', 'Groq rate limit reached')
+  if (r.status === 429) throw new GroqError('rate', 'Groq rate limit reached', Number(r.headers.get('retry-after')) || 0)
   if (!r.ok) throw new GroqError('server', `Groq error ${r.status}`)
   return String(((await r.json()) as { text?: string }).text ?? '').trim()
 }

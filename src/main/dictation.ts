@@ -6,7 +6,7 @@ import { cleanSubject, fallbackSubject, splitSubject } from '../shared/layout'
 import { GroqError, groqClean, groqSubject, groqTranscribe, warmGroq } from './groq'
 import { safeEdit } from '../shared/aiGuard'
 import { addHistory, db } from './store'
-import { joinSegments } from './stt'
+import { joinSegments, sleep } from './stt'
 import { activeVaultTerms } from '../shared/vaultTerms'
 import { mergeSnippets } from '../shared/vaultSnippets'
 import { CLIPPED, dropPhantomThanks, levels, liftWav, SPEECH_FLOOR } from '../shared/phantom'
@@ -14,7 +14,7 @@ import { foregroundApp, foregroundTitle, insertEmail, insertSubject, keysDown } 
 import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
 import { showDash, toOverlay } from './windows'
 
-/** Speech to text with the chosen engine. One Groq attempt per request; it falls back only to a backup that is ready, never on a rejected key. */
+/** Speech to text with the chosen engine. One Groq attempt per request (one more after a rate limit when nothing else can do it); it falls back only to a backup that is ready. */
 export async function stt(audio: Uint8Array): Promise<string> {
   const raw = await sttRaw(liftWav(audio)) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
   const kept = dropPhantomThanks(raw, audio)
@@ -28,6 +28,21 @@ let clipNoticeDay = '' // the too-loud notice shows once a day, not on every dic
 const RANK = { groq: 0, local: 1, fallback: 2 }
 /** Parallel chunks finish in any order: the dictation's "via" is the worst of its parts (fallback > local > groq). */
 const markVia = (v: keyof typeof RANK): void => void (RANK[v] > RANK[S.sttVia] && (S.sttVia = v))
+let groqPausedUntil = 0 // after a 429, new chunks go to the local engine for 60 s (same window as the cleanup pause)
+let keyRejected: 'no' | 'pending' | 'shown' = 'no' // a rejected key with a working backup: the notice shows once per run
+const localReady = (): boolean => engine.status.state === 'ready'
+async function groqWithBackoff(audio: Uint8Array, key: string): Promise<string> {
+  if (Date.now() < groqPausedUntil && localReady()) throw new GroqError('rate', 'Groq rate limit reached')
+  try {
+    return await groqTranscribe(audio, key)
+  } catch (e) {
+    if (!(e instanceof GroqError && e.kind === 'rate')) throw e
+    groqPausedUntil = Date.now() + 60_000
+    if (localReady()) throw e
+    await sleep(Math.min(5000, (e.retryAfterSec || 1) * 1000)) // no backup: this chunk tries once more
+    return groqTranscribe(audio, key)
+  }
+}
 async function sttRaw(audio: Uint8Array): Promise<string> {
   const sid = S.sessionId
   const via = (v: keyof typeof RANK): void => void (sid === S.sessionId && markVia(v)) // a result of a session that is no longer current is ignored
@@ -38,13 +53,15 @@ async function sttRaw(audio: Uint8Array): Promise<string> {
   if (mode === 'groq' || mode === 'groqThenLocal') {
     if (!key) throw new Error(s0.groqKey ? "Groq key can't be read on this PC: paste it again in Settings" : 'Add your Groq key in Settings')
     try {
-      const t = await groqTranscribe(audio, key)
+      const t = await groqWithBackoff(audio, key)
       via('groq')
       return t
     } catch (e) {
-      if (mode === 'groq' || (e instanceof GroqError && e.kind === 'auth')) throw e
-      if (engine.status.state !== 'ready') throw new Error(`${(e as Error).message}, and no backup engine is ready`)
+      const kind = e instanceof GroqError ? e.kind : ''
+      if (mode === 'groq' && (kind !== 'rate' || !localReady())) throw e // groq-only: a ready local engine covers rate limits only
+      if (!localReady()) throw new Error(`${(e as Error).message}, and no backup engine is ready`)
       const t = (await engine.transcribe(audio, 'audio/wav', { language: 'en', vocabulary: [] })).text
+      if (kind === 'auth' && keyRejected === 'no') keyRejected = 'pending'
       via('fallback')
       return t
     }
@@ -229,18 +246,23 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     const how = S.sttVia
     const tPaste = Date.now()
     await insertEmail(text.endsWith('\n') ? text : text + ' ', subject, S.targetApp, S.targetTitle, db.settings.keepClipboard)
-    logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms${aiWhy && aiWhy !== 'ok' ? ` (${aiWhy})` : ''}, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
-    addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: how === 'groq' ? 'groq' : 'local' }, fx)
-    S.failed = null
-    // safeStorage cannot decrypt a key saved under another Windows profile: say so once instead of silently skipping the AI clean-up
-    const day = new Date().toDateString()
-    const keyLost = aiWhy === 'key unreadable' && !keyWarned
-    if (keyLost) (keyWarned = true, logTo('timing.log', 'groq key set but cannot be decrypted on this PC'))
-    if (how === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
-    else if (keyLost) toOverlay('note', { message: "Groq key can't be read on this PC: paste it again in Settings" })
-    else if (clippedId === id && clipNoticeDay !== day) (clipNoticeDay = day, toOverlay('note', { message: 'Your mic is too loud: lower its level in Windows Sound settings' })) // clipped audio garbles whisper; no auto gain (it ate whispers)
-    else toOverlay('done')
-    pushState()
+    S.failed = null // pasted: nothing below may leave a Retry that pastes a second copy
+    try {
+      logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms${aiWhy && aiWhy !== 'ok' ? ` (${aiWhy})` : ''}, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
+      addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: how === 'groq' ? 'groq' : 'local' }, fx)
+      // safeStorage cannot decrypt a key saved under another Windows profile: say so once instead of silently skipping the AI clean-up
+      const day = new Date().toDateString()
+      const keyLost = aiWhy === 'key unreadable' && !keyWarned
+      if (keyLost) (keyWarned = true, logTo('timing.log', 'groq key set but cannot be decrypted on this PC'))
+      if (how === 'fallback' && keyRejected === 'pending') (keyRejected = 'shown', toOverlay('note', { message: 'Groq key rejected: update it in Settings' }))
+      else if (how === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
+      else if (keyLost) toOverlay('note', { message: "Groq key can't be read on this PC: paste it again in Settings" })
+      else if (clippedId === id && clipNoticeDay !== day) (clipNoticeDay = day, toOverlay('note', { message: 'Your mic is too loud: lower its level in Windows Sound settings' })) // clipped audio garbles whisper; no auto gain (it ate whispers)
+      else toOverlay('done')
+      pushState()
+    } catch (e) {
+      logTo('timing.log', `after paste: ${(e as Error).message}`) // history/state failed; the text is already in
+    }
     if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle) // after the paste: never delays typing
   } catch (e) {
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
