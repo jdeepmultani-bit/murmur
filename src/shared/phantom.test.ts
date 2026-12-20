@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropPhantomThanks } from './phantom'
+import { dropPhantomThanks, levels, liftWav, normGain } from './phantom'
 
 // 16 kHz mono WAV: `segments` of [seconds, amplitude 0-1]
 function wav(...segments: [number, number][]): Uint8Array {
@@ -12,6 +12,18 @@ function wav(...segments: [number, number][]): Uint8Array {
 }
 
 describe('phantom thank you', () => {
+  it('keeps a whispered real "thank you" in a quiet clip, drops one after a silent tail', () => {
+    expect(dropPhantomThanks('Thank you.', wav([3, 0.02]))).toBe('Thank you.')
+    expect(dropPhantomThanks('See you soon. Thank you.', wav([3, 0.01], [0.4, 0.008]))).toBe('See you soon. Thank you.')
+    expect(dropPhantomThanks('See you soon. Thank you.', wav([3, 0.01], [1.2, 0.0003]))).toBe('See you soon.')
+  })
+  it('normalisation gain: quiet clips to peak ~0.5, capped at 40x, loud clips untouched', () => {
+    expect(normGain(0.05)).toBeCloseTo(10)
+    expect(normGain(0.005)).toBe(40)
+    expect(normGain(0.25)).toBe(1)
+    expect(normGain(0.8)).toBe(1)
+    expect(normGain(0)).toBe(1)
+  })
   it('drops a closing "Thank you." after a silent tail', () => {
     expect(dropPhantomThanks('I will send it tomorrow. Thank you.', wav([3, 0.4], [1.2, 0.003]))).toBe('I will send it tomorrow.')
   })
@@ -21,7 +33,7 @@ describe('phantom thank you', () => {
   it('drops a lone "Thank you." from a short or faint clip, keeps one from a real clip', () => {
     expect(dropPhantomThanks('Thank you.', wav([0.8, 0.2]))).toBe('')
     expect(dropPhantomThanks('Thank you.', wav([1.2, 0.2]))).toBe('Thank you.')
-    expect(dropPhantomThanks('Thank you.', wav([3, 0.02]))).toBe('')
+    expect(dropPhantomThanks('Thank you.', wav([3, 0.002]))).toBe('') // at the noise floor: nobody spoke (a whispered clip at 0.02 is kept, see above)
     expect(dropPhantomThanks('Thank you.', wav([3, 0.3]))).toBe('Thank you.')
   })
   it('a single click in a silent clip is not speech', () => {

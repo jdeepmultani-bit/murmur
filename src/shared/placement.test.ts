@@ -23,6 +23,12 @@ describe('placement', () => {
         if (dock === 'left') expect(b.x).toBe(d.workArea.x)
       }
   })
+  it('centres the window on its edge', () => {
+    const r = dockBounds(P.workArea, 'right')
+    expect(r.y + r.height / 2).toBe(P.workArea.y + P.workArea.height / 2)
+    const t = dockBounds(P.workArea, 'top')
+    expect(t.x + t.width / 2).toBeCloseTo(P.workArea.x + P.workArea.width / 2, -0.1)
+  })
   it('never strands the window on a tiny or removed display', () => {
     const tiny = { x: 0, y: 0, width: 200, height: 150 }
     expect(within(dockBounds(tiny, 'right'), tiny)).toBe(true)

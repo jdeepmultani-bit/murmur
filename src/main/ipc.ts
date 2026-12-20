@@ -10,7 +10,8 @@ import { applyMeetingSettings, askMeeting, deleteAudio, notesError, onAudio, onC
 import { captureCombo } from './platform'
 import { checkUpdates, stopAuto } from './updates'
 import { engine, groqKey, machine, type Phase, pushState, S, state } from './state'
-import { applySettings, fromOverlay, showDash, toOverlay } from './windows'
+import { applySettings, fromOverlay, setDockRect, showDash, toOverlay } from './windows'
+import type { Box } from '../shared/hover'
 import { applyEngine, runSwitch } from './engine'
 import { armDrag, beginDrag, endDrag } from './drag'
 import { cancel, processAudio, retry, start, stop, stt } from './dictation'
@@ -103,7 +104,7 @@ export function registerIpc(): void {
     machine.sync(false)
     toOverlay('error', { message })
   })
-  ipcMain.on('overlay:mouse', (_e, inside: boolean) => S.overlay?.setIgnoreMouseEvents(!inside, { forward: true }))
+  ipcMain.on('overlay:rect', (e, r: Box) => fromOverlay(e) && [r?.x, r?.y, r?.width, r?.height].every(Number.isFinite) && setDockRect(r))
   // drag the line to any screen edge, also while recording; 'end' snaps, 'cancel' (lost pointer, Esc) puts it back
   ipcMain.on('overlay:drag', (e, what: 'arm' | 'start' | 'end' | 'cancel') => {
     if (!fromOverlay(e)) return

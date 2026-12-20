@@ -1,5 +1,6 @@
 // Microphone capture (dictation) and mic + system-audio capture (meeting notes). The mic is opened only for the duration of one dictation, then fully released.
 import { silenceCut } from '../../../shared/notes'
+import { SPEECH_FLOOR } from '../../../shared/phantom'
 
 export interface Recording { data: Uint8Array; mime: string; durationMs: number; peak: number }
 
@@ -20,6 +21,19 @@ function encodeWav(chunks: Float32Array[]): Uint8Array {
   return new Uint8Array(out.buffer)
 }
 
+/** A block is a pause when it is below a fifth of the segment's loudest block (never below 0.003, so mic hiss does not count as speech). */
+export const pauseBelow = (segPeak: number): number => Math.max(0.003, 0.2 * segPeak)
+
+/** Samples (16 kHz) to mute: the start tick reaches the mic after the output latency (0.2 s when unknown) and lasts ~90 ms; null when the tick is off. */
+export function tickWindow(outputLatency: number | undefined, tickOn: boolean): [number, number] | null {
+  if (!tickOn) return null
+  const lat = Math.min(0.26, outputLatency || 0.2)
+  return [Math.round(Math.max(0, lat - 0.05) * 16000), Math.round((lat + 0.14) * 16000)]
+}
+
+/** Stop waits for at least 3 blocks (~190 ms, also flushes the processor's pending block) and ends at 2 quiet blocks or 6 blocks at most. */
+export const tailDone = (n: number, quiet: number): boolean => n >= 6 || (n >= 3 && quiet >= 2)
+
 export class Recorder {
   private stream: MediaStream | null = null
   private ctx: AudioContext | null = null
@@ -35,15 +49,16 @@ export class Recorder {
   private segPeak = 0
   private onSegment: (wav: Uint8Array) => void = () => {}
   private onTail: ((r: number) => void) | null = null
-  private skip = 0 // samples dropped at start: the start tick plays while the mic opens and must not reach whisper
+  private pos = 0 // samples seen since the mic went live
+  private mute: [number, number] | null = null // start tick window, zeroed (not dropped) so speech before it is kept
 
   private cut(): void {
-    if (this.segPeak >= 0.004) this.onSegment(encodeWav(this.chunks))
+    if (this.segPeak >= SPEECH_FLOOR) this.onSegment(encodeWav(this.chunks))
     this.chunks = []
     this.segLen = this.quietRun = this.segPeak = 0
   }
 
-  async start(deviceId: string, onBands: (bands: number[], rms: number) => void, onSegment: (wav: Uint8Array) => void = () => {}): Promise<void> {
+  async start(deviceId: string, onBands: (bands: number[], rms: number) => void, onSegment: (wav: Uint8Array) => void = () => {}, startSound = false): Promise<void> {
     this.onSegment = onSegment
     const g = ++this.gen
     const constraints = (id?: string): MediaStreamConstraints => ({
@@ -60,6 +75,7 @@ export class Recorder {
     if (g !== this.gen) throw (closeStream(stream), new Superseded())
     this.stream = stream
     this.ctx = new AudioContext({ sampleRate: 16000 }) // Chromium resamples the mic to 16 kHz for whisper.cpp
+    void this.ctx.resume() // a context born without a user gesture can start suspended and record nothing
     const analyser = this.ctx.createAnalyser()
     analyser.fftSize = 512
     analyser.smoothingTimeConstant = 0.55
@@ -68,24 +84,21 @@ export class Recorder {
     // shortcut: ScriptProcessor is deprecated but needs no worklet file; swap to AudioWorklet if Chromium removes it
     this.node = this.ctx.createScriptProcessor(1024, 1, 1) // 64 ms blocks: little audio left in flight at key release
     this.chunks = []
-    this.skip = 2400
+    this.pos = 0
+    this.mute = tickWindow(this.ctx.outputLatency, startSound)
     this.onTail = null
     this.segLen = this.quietRun = this.segPeak = 0
     this.node.onaudioprocess = (e) => {
-      let x = new Float32Array(e.inputBuffer.getChannelData(0))
-      if (this.skip > 0) {
-        const d = Math.min(this.skip, x.length)
-        this.skip -= d
-        x = x.subarray(d)
-        if (!x.length) return
-      }
+      const x = new Float32Array(e.inputBuffer.getChannelData(0))
+      if (this.mute) for (let k = Math.max(0, this.mute[0] - this.pos); k < x.length && this.pos + k < this.mute[1]; k++) x[k] = 0
+      this.pos += x.length
       this.chunks.push(x)
       let s = 0
       for (const v of x) s += v * v
       const r = Math.sqrt(s / x.length)
       this.segLen += x.length
       this.segPeak = Math.max(this.segPeak, r)
-      this.quietRun = r < 0.003 ? this.quietRun + x.length : 0
+      this.quietRun = r < pauseBelow(this.segPeak) ? this.quietRun + x.length : 0
       // long dictations only: cut at the first 0.4 s pause after 20 s, never past 28 s (engine window is 30 s). Short ones go whole: whisper is far more accurate with the full sentence (benchmark WER 5.8% whole vs 9.3% cut at short pauses)
       this.onTail?.(r)
       if (!this.onTail && ((this.segLen >= 320000 && this.quietRun >= 6400) || this.segLen >= 448000)) this.cut()
@@ -121,16 +134,16 @@ export class Recorder {
   /** Empty recording (durationMs 0) if the mic never finished opening. */
   async stop(): Promise<Recording> {
     this.gen++
-    // keep recording briefly after key release so the last word is not clipped (Wispr: up to ~300 ms, early stop after 2 quiet 40 ms blocks)
+    // keep recording ~190-380 ms after the stop so the last word is not clipped
     if (this.node) await new Promise<void>((done) => {
       let quiet = 0, n = 0
-      this.onTail = (r) => { n++; quiet = r < 0.003 ? quiet + 1 : 0; if (quiet >= 2 || n >= 5) done() }
-      setTimeout(done, 450) // safety if audio callbacks stall
+      this.onTail = (r) => { n++; quiet = r < pauseBelow(this.segPeak) ? quiet + 1 : 0; if (tailDone(n, quiet)) done() }
+      setTimeout(done, 600) // safety if audio callbacks stall
     })
     this.onTail = null
     const durationMs = this.stream ? performance.now() - this.startedAt : 0
     const peak = this.peak
-    const data = encodeWav(this.segPeak >= 0.004 ? this.chunks : [])
+    const data = encodeWav(this.segPeak >= SPEECH_FLOOR ? this.chunks : [])
     this.release()
     return { data, mime: 'audio/wav', durationMs, peak }
   }

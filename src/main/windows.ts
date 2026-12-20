@@ -1,6 +1,8 @@
 import { app, BrowserWindow, Menu, nativeTheme, screen } from 'electron'
 import path from 'path'
 import { displayAt, dockBounds, onAnyDisplay, type Disp } from '../shared/placement'
+import { hitBox, stepHover, type Box, type HoverState } from '../shared/hover'
+import { leftButtonDown } from './platform'
 import { db, saveSettings } from './store'
 import { setNotesShortcut } from './meetings'
 import type { Settings } from '../shared/types'
@@ -78,6 +80,7 @@ export function raiseOverlay(): void {
 function setOverlayBounds(b: Electron.Rectangle): void {
   const overlay = S.overlay
   if (!overlay || overlay.isDestroyed()) return
+  resetHover()
   overlay.setBounds(b)
   const c = overlay.getBounds() // crossing monitors with different scaling can land the first call rescaled: set once more if so
   if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) overlay.setBounds(b)
@@ -100,7 +103,7 @@ export function placeOverlay(now = false): void {
 
 export function createOverlay(): void {
   const overlay = new BrowserWindow({
-    width: 300, height: 260, show: false, frame: false, transparent: true, resizable: false, movable: false,
+    width: 300, height: 140, show: false, frame: false, transparent: true, resizable: false, movable: false,
     focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, minimizable: false, maximizable: false,
     webPreferences: { ...webPrefs, backgroundThrottling: false }
   })
@@ -127,6 +130,42 @@ export function createOverlay(): void {
   })
 }
 
+// Main owns hover: the window takes the mouse only while the real cursor rests on the dock (rect sent by the renderer, window-relative DIP)
+let dockRect: Box | null = null
+let hover: HoverState = { inside: false, run: 0 }
+export const setDockRect = (r: Box): void => void (dockRect = r)
+/** Back to click-through; the next poll re-evaluates from the cursor. */
+export function resetHover(): void {
+  hover = { inside: false, run: 0 }
+  if (!S.overlay || S.overlay.isDestroyed()) return
+  S.overlay.setIgnoreMouseEvents(true, { forward: true })
+  toOverlay('hover', { inside: false })
+}
+function pollHover(): void {
+  const o = S.overlay
+  if (!o || o.isDestroyed() || S.drag || !dockRect) return
+  const p = screen.getCursorScreenPoint()
+  const b = o.getBounds()
+  if (!hover.inside && !hitBox(p, b, { x: -60, y: -60, width: b.width + 120, height: b.height + 120 }, 0)) return void (hover.run = 0)
+  if (leftButtonDown()) return // a press in progress keeps whatever state it started in
+  // idle zone must be rested on for 150 ms (5 polls) so passing through or grabbing a scrollbar never triggers it; the pill reacts at once
+  const next = stepHover(hover, hitBox(p, b, dockRect), S.phase === 'idle' ? 5 : 1, 2)
+  const changed = next.inside !== hover.inside
+  hover = next
+  if (!changed) return
+  o.setIgnoreMouseEvents(!next.inside, { forward: true })
+  toOverlay('hover', { inside: next.inside })
+}
+
+/** Cursor on or within 60 DIP of the line: the hover poll must run fast there. */
+function nearOverlay(): boolean {
+  const o = S.overlay
+  if (hover.inside) return true
+  if (!o || o.isDestroyed()) return false
+  const b = o.getBounds()
+  return hitBox(screen.getCursorScreenPoint(), b, { x: -60, y: -60, width: b.width + 120, height: b.height + 120 }, 0)
+}
+
 /** One-time watchers: display changes, and following the cursor to another monitor (250 ms poll when idle, 30 ms while dictating). */
 export function watchDisplays(): void {
   const replace = () => ((displays = null), placeOverlay())
@@ -139,7 +178,8 @@ export function watchDisplays(): void {
     else replace()
   })
   const follow = (): void => {
-    setTimeout(follow, S.phase === 'idle' ? 250 : 30) // fast only while dictating, so the line keeps up with the cursor; scheduled first so one throw cannot end the loop
+    setTimeout(follow, S.phase !== 'idle' || nearOverlay() ? 30 : 150) // fast only while dictating or with the cursor by the line; scheduled first so one throw cannot end the loop
+    pollHover()
     const ds = allDisplays()
     if (S.overlay && !S.drag && ds.length && displayAt(ds, screen.getCursorScreenPoint()).id !== S.lastDisplay) placeOverlay(true)
   }

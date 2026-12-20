@@ -3,11 +3,12 @@ import { api } from '../api'
 import { Icon } from '../icons'
 import { chime, NotesRecorder, Recorder, Superseded } from './recorder'
 import { comboLabel } from '../../../shared/hotkeyMachine'
+import { SPEECH_FLOOR } from '../../../shared/phantom'
 
 type Phase = 'idle' | 'listening' | 'processing' | 'done' | 'error' | 'empty'
 const KEY_LABEL: Record<string, string> = { CapsLock: 'Caps Lock', CtrlRight: 'Right Ctrl', AltRight: 'Right Alt' }
 const MAX_MS = 15 * 60_000
-const ORDER = [5, 4, 3, 2, 1, 0, 1, 2, 3, 4, 5] // widest bar in the middle
+const BARS = Array.from({ length: 11 }, (_, i) => i)
 
 export function Overlay() {
   const [phase, setPhase] = useState<Phase>('idle')
@@ -27,24 +28,28 @@ export function Overlay() {
   const session = useRef({ id: 0, sounds: true })
   const timers = useRef<number[]>([])
 
-  const target = useRef(0)
-  const cur = useRef(0)
+  const bands = useRef<number[]>([0, 0, 0, 0, 0, 0])
+  const quietRef = useRef(true)
   const wave = useRef<HTMLDivElement | null>(null)
-  // Same idea as Wispr's bar: ONE smoothed level drives every bar through a CSS variable (GPU transforms); bars keep a travelling ripple even in silence
+  // Bars follow the six frequency bands, mirrored around the middle; each bar is smoothed (40 ms attack, 180 ms release) and written straight to a CSS variable (transform only, no React state per frame)
   useEffect(() => {
     if (phase !== 'listening') return
+    const bars = wave.current?.children
+    if (!bars) return
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const lvl = new Array(bars.length).fill(0)
     let raf = 0
     let last = performance.now()
-    let floor = -50 // adaptive noise floor in dB (Wispr: lowest level seen, 20 dB span above it)
     const tick = (now = performance.now()) => {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
-      const db = 20 * Math.log10(Math.max(1e-5, target.current))
-      floor = Math.max(-65, db < floor ? db : floor + dt * 1.5) // drops at once to the room level, creeps up 1.5 dB/s if the room gets louder
-      const t = Math.min(1, Math.max(0, (db - floor - 4) / 22)) // whisper ~10 dB over the floor still moves, normal speech fills it
-      // time-based smoothing: same feel at 60 or 144 Hz; ~25 ms attack so it reacts at once, ~110 ms release so it falls naturally
-      cur.current += (t - cur.current) * (1 - Math.exp(-dt / (t > cur.current ? 0.025 : 0.11)))
-      wave.current?.style.setProperty('--lvl', cur.current.toFixed(3))
+      for (let i = 0; i < bars.length; i++) {
+        const v = bands.current[Math.abs(i - 5)] ?? 0 // bands are 0-1 over a 70 dB analyser range; 0.3-1 is mapped so normal speech sits mid-range and only loud speech tops out
+        const t = Math.min(1, Math.max(0, (v - 0.3) / 0.7))
+        lvl[i] += (t - lvl[i]) * (1 - Math.exp(-dt / (t > lvl[i] ? 0.04 : 0.18)))
+        const breath = calm ? 0 : 0.05 * Math.sin(now / 550 - i * 0.6) * (1 - lvl[i]) // gentle idle breathing in silence
+        ;(bars[i] as HTMLElement).style.setProperty('--s', (0.2 + 0.8 * lvl[i] + breath).toFixed(3))
+      }
       raf = requestAnimationFrame(tick)
     }
     tick()
@@ -69,6 +74,8 @@ export function Overlay() {
             setHandsfreeKeys(m.handsfreeKeys ?? [])
             setNotesKeys(m.notesKeys ?? [])
             setDock(m.dock ?? 'right')
+            drag.current = null // a drag that ended while the window moved never saw its pointer-up; do not leave the window capturing clicks
+            swallowClick.current = false
             setPaused(m.paused)
             break
           case 'start': {
@@ -77,15 +84,17 @@ export function Overlay() {
             setPhase('listening')
             setNote('')
             setQuiet(true)
+            quietRef.current = true
             try {
-              cur.current = 0
               await rec.current.start(
                 m.deviceId,
-                (_bands, rms) => {
-                  target.current = rms
-                  setQuiet(rms < 0.004)
+                (b, rms) => {
+                  bands.current = b
+                  const q = rms < SPEECH_FLOOR
+                  if (q !== quietRef.current) setQuiet((quietRef.current = q))
                 },
-                (wav) => api.send('dictate:chunk', m.id, wav)
+                (wav) => api.send('dictate:chunk', m.id, wav),
+                m.sounds
               )
               if (session.current.sounds) chime(true)
               later(MAX_MS, () => void api.invoke('dictate:stop'))
@@ -109,6 +118,13 @@ export function Overlay() {
             } else {
               nrec.current.stop()
               setNotes(false)
+            }
+            break
+          case 'hover': // main owns hover from the real cursor position
+            setHover(m.inside)
+            if (!m.inside) {
+              drag.current = null
+              swallowClick.current = false
             }
             break
           case 'handsfree':
@@ -149,10 +165,18 @@ export function Overlay() {
     []
   )
 
-  const mouse = (inside: boolean) => {
-    setHover(inside)
-    api.send('overlay:mouse', inside)
+  const dockEl = useRef<HTMLDivElement | null>(null)
+  // main decides when the window takes the mouse, from this rect (window-relative DIP)
+  const sendRect = () => {
+    const r = dockEl.current?.getBoundingClientRect()
+    if (r) api.send('overlay:rect', { x: r.x, y: r.y, width: r.width, height: r.height })
   }
+  useEffect(() => {
+    sendRect()
+    const ro = new ResizeObserver(sendRect)
+    dockEl.current && ro.observe(dockEl.current)
+    return () => ro.disconnect()
+  }, [dock, phase, hover])
   const active = phase === 'listening' || phase === 'processing'
   const showLabel = !!note // transient status only; hover labels live on each button
 
@@ -163,12 +187,12 @@ export function Overlay() {
       </div>
 
       <div
+        ref={dockEl}
         className="dock"
-        onMouseEnter={() => mouse(true)}
-        onMouseLeave={() => !drag.current?.on && mouse(false)}
         // drag the line to any screen edge (also while recording); a press that moves more than 5 px is a drag, not a click
         onPointerDown={(e) => {
           if (e.button !== 0) return
+          swallowClick.current = false
           drag.current = { x: e.screenX, y: e.screenY, on: false }
           api.send('overlay:drag', 'arm') // main follows the real mouse button from here
         }}
@@ -186,28 +210,29 @@ export function Overlay() {
       >
         {phase === 'done' ? (
           <div className="doneOnly" aria-label="Inserted">
-            <Icon name="check" size={16} stroke={3} />
+            <Icon name="check" size={12} stroke={3} />
           </div>
         ) : active ? (
-          <div ref={wave} className={`pill ${phase}`}>
-            <button className="pbtn cancel" aria-label="Cancel dictation" onClick={() => void api.invoke('dictate:cancel')}>
-              <Icon name="x" size={13} stroke={2.6} />
+          <div className={`pill ${phase}`}>
+            <button className="pbtn cancel" aria-label="Cancel dictation" onPointerDown={(e) => e.stopPropagation()} onClick={() => void api.invoke('dictate:cancel')}>
+              <Icon name="x" size={11} stroke={2.6} />
             </button>
-            <div className={`wave ${quiet ? 'quiet' : ''}`}>
+            <div ref={wave} className={`wave ${quiet ? 'quiet' : ''}`}>
               {phase === 'processing' ? (
                 <div className="spin" />
               ) : (
-                ORDER.map((_, i) => <span key={i} style={{ ['--b' as string]: Math.max(0, 1 - (5 - i) ** 2 / 48), animationDelay: `${(i < 6 ? i : i - 11) * 0.1}s` }} />)
+                BARS.map((i) => <span key={i} />)
               )}
             </div>
             <button
               className="pbtn finish"
               aria-label="Finish and insert text"
+              onPointerDown={(e) => e.stopPropagation()}
               disabled={phase !== 'listening'}
               style={phase === 'listening' ? undefined : { visibility: 'hidden' }}
               onClick={() => void api.invoke('dictate:stop')}
             >
-              <Icon name="check" size={13} stroke={3} />
+              <Icon name="check" size={11} stroke={3} />
             </button>
           </div>
         ) : hover ? (
@@ -223,7 +248,7 @@ export function Overlay() {
                 )}
               </span>
               <button className="mic" aria-label="Start dictation" onClick={() => void api.invoke('dictate:toggle')}>
-                <Icon name="mic" size={18} stroke={2} />
+                <Icon name="mic" size={14} stroke={2} />
               </button>
             </div>
             <div className="tip">

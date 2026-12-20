@@ -9,14 +9,14 @@ import { addHistory, db } from './store'
 import { joinSegments } from './stt'
 import { activeVaultTerms } from '../shared/vaultTerms'
 import { mergeSnippets } from '../shared/vaultSnippets'
-import { dropPhantomThanks } from '../shared/phantom'
+import { dropPhantomThanks, liftWav, SPEECH_FLOOR } from '../shared/phantom'
 import { foregroundApp, foregroundTitle, insertEmail, insertSubject, keysDown } from './platform'
 import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
 import { showDash, toOverlay } from './windows'
 
 /** Speech to text with the chosen engine. One Groq attempt per request; it falls back only to a backup that is ready, never on a rejected key. */
 export async function stt(audio: Uint8Array): Promise<string> {
-  return dropPhantomThanks(await sttRaw(audio), audio)
+  return dropPhantomThanks(await sttRaw(liftWav(audio)), audio) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
 }
 async function sttRaw(audio: Uint8Array): Promise<string> {
   if (localFirst() && engine.status.state === 'starting') toOverlay('note', { message: 'Speech engine starting…' }) // the first dictation waits for the model to load
@@ -169,7 +169,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
   const test = S.testSession?.id === id ? S.testSession : null
   if (test) S.testSession = null
   try {
-    if (durationMs < 250 || peak < 0.0015) {
+    if (durationMs < 250 || peak < SPEECH_FLOOR) {
       logTo('timing.log', `no paste: ${durationMs < 250 ? 'too short' : 'too quiet'} (${durationMs}ms, peak ${peak.toFixed(4)})`)
       return void (test?.done({ text: '' }), toOverlay('empty'))
     }

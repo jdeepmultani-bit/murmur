@@ -11,16 +11,38 @@ export function levels(wav: Uint8Array, tailMs = 800): { all: number; tail: numb
   const tailFrom = Math.max(0, n - Math.round((tailMs / 1000) * 16000))
   let all = 0
   let blockPeak = 0
-  let speechBlocks = 0 // 10 ms blocks above the speech floor: one click sample is not speech
   let tail = 0
+  const blocks: number[] = [] // peak of each 10 ms block
   for (let i = 0; i < n; i++) {
     const a = Math.abs(v.getInt16(44 + i * 2, true)) / 32768
     if (a > all) all = a
     if (i >= tailFrom && a > tail) tail = a
     if (a > blockPeak) blockPeak = a
-    if (i % 160 === 159 || i === n - 1) (speechBlocks += blockPeak > 0.03 ? 1 : 0), (blockPeak = 0)
+    if (i % 160 === 159 || i === n - 1) (blocks.push(blockPeak), (blockPeak = 0))
   }
-  return { all, tail, ms: (n / 16000) * 1000, speechMs: speechBlocks * 10 }
+  // speech = blocks near the clip's own loudest level (so a whisper counts, and one click sample among silence does not), never below the noise floor
+  const floor = Math.max(0.004, all * 0.3)
+  return { all, tail, ms: (n / 16000) * 1000, speechMs: blocks.filter((b) => b > floor).length * 10 }
+}
+
+/** One floor for "was anything said at all": loudest 64 ms block RMS below this is silence. Above a laptop mic's noise floor, below a whisper. */
+export const SPEECH_FLOOR = 0.0015
+
+/** Gain that lifts a quiet clip's sample peak to about 0.5 (max 40x); clips already at 0.25 or above are left alone. */
+export const normGain = (peak: number): number => (peak <= 0 || peak >= 0.25 ? 1 : Math.min(40, 0.5 / peak))
+
+/** Peak-normalises a 16-bit mono WAV (44-byte header) with normGain; returns the same array when no gain is needed. */
+export function liftWav(wav: Uint8Array): Uint8Array {
+  const n = Math.max(0, (wav.length - 44) >> 1)
+  const v = new DataView(wav.buffer, wav.byteOffset, wav.byteLength)
+  let peak = 0
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(v.getInt16(44 + i * 2, true)) / 32768)
+  const g = normGain(peak)
+  if (g === 1) return wav
+  const out = new Uint8Array(wav)
+  const o = new DataView(out.buffer)
+  for (let i = 0; i < n; i++) o.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.round(v.getInt16(44 + i * 2, true) * g))), true)
+  return out
 }
 
 /** Removes an invented closing "Thank you." (silent tail) or an invented lone "Thank you." (very short or faint clip). */
@@ -28,5 +50,5 @@ export function dropPhantomThanks(text: string, wav: Uint8Array): string {
   const { all, tail, ms, speechMs } = levels(wav) // ms is the recorded length, before any padding
   if (STOCK_PHRASE.test(text)) return ms < 1000 || speechMs < 150 ? '' : text
   const m = THANKS.exec(text)
-  return m && tail < Math.max(0.02, all * 0.12) ? text.slice(0, m.index).trim() : text
+  return m && tail < all * 0.12 ? text.slice(0, m.index).trim() : text // relative: a whispered clip is judged like a loud one
 }

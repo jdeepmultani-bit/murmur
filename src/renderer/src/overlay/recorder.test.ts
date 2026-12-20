@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { pauseBelow, tailDone, tickWindow } from './recorder'
+
+describe('pause and tick rules', () => {
+  it('pause threshold follows the segment peak but never drops below 0.003', () => {
+    expect(pauseBelow(0)).toBe(0.003)
+    expect(pauseBelow(0.01)).toBe(0.003)
+    expect(pauseBelow(0.1)).toBeCloseTo(0.02)
+  })
+  it('tick window: none when off, 0.2 s latency fallback, capped', () => {
+    expect(tickWindow(0, false)).toBeNull()
+    expect(tickWindow(undefined, true)).toEqual([2400, 5440])
+    expect(tickWindow(2, true)![1]).toBe(Math.round(0.4 * 16000))
+  })
+})
+
+describe('stop tail', () => {
+  it('always records at least 3 blocks after stop, ends early only when quiet, never past 6', () => {
+    expect(tailDone(2, 2)).toBe(false)
+    expect(tailDone(3, 2)).toBe(true)
+    expect(tailDone(3, 0)).toBe(false)
+    expect(tailDone(6, 0)).toBe(true)
+  })
+})

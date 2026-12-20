@@ -3,7 +3,7 @@ import { displayAt, nearestEdge, type Disp } from '../shared/placement'
 import { db, saveSettings } from './store'
 import { leftButtonDown } from './platform'
 import { overlayLog, S } from './state'
-import { allDisplays, applySettings, placeOverlay, raiseOverlay } from './windows'
+import { allDisplays, applySettings, placeOverlay, raiseOverlay, resetHover } from './windows'
 
 // ---- drag to an edge: the line follows the cursor and four subtle targets show on the monitor; release snaps to the nearest edge
 const TARGETS_HTML = 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><html><head><style>
@@ -102,6 +102,7 @@ export function endDrag(commit: boolean): void {
     if (d.targets && !d.targets.isDestroyed()) d.targets.destroy()
     overlayLog(`drag end ${commit ? 'snap ' + db.settings.dock : 'cancel'}`)
     S.lastDisplay = -1
+    resetHover()
     applySettings(db.settings) // tells the line its edge and places it
     placeOverlay(true)
   }
