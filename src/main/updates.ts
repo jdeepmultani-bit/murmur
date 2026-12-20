@@ -1,6 +1,6 @@
 // Silent updates from this project's GitHub Releases, through electron-updater.
 // One function (checkUpdates) and one small state machine; the installer's hash is checked against latest.yml.
-import { app, net } from 'electron'
+import { app, net, powerMonitor } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { afterFailure, canInstall, onDownloaded, shouldCheck, tickAction } from '../shared/updatePolicy'
 
@@ -100,6 +100,8 @@ export function initUpdates(d: Deps): void {
     if (onDownloaded({ version, tried: d.tried(), current: app.getVersion() }) === 'blocked') { blocked = true; phase = 'error'; return }
     phase = 'ready'; arm(); tryInstall()
   })
-  void checkUpdates()
-  setInterval(() => void checkUpdates(), 24 * 3600_000)
+  void checkUpdates() // at start (Windows boot); offline, it keeps looking every 30 s until the connection is back
+  setInterval(() => void checkUpdates(), 3600_000) // hourly: a PC that only sleeps still gets updates the same day
+  powerMonitor.on('resume', () => void checkUpdates()) // woke from sleep or hibernate
+  powerMonitor.on('unlock-screen', () => void checkUpdates())
 }
