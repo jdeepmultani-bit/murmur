@@ -54,7 +54,7 @@ Murmur is a free, open-source dictation app for Windows, in the same space as [W
 
 What you say on the left, what Murmur types on the right. These are real outputs of Murmur's offline cleanup rules in 2.0, with no AI involved.
 
-<p align="center"><img src="docs/screenshots/before-after.jpg" alt="Before and after: what you say and what Murmur types" width="820" /></p>
+<p align="center"><img src="docs/screenshots/before-after-v2.jpg" alt="Before and after: what you say and what Murmur types" width="820" /></p>
 
 <details><summary>Same examples as text</summary>
 
