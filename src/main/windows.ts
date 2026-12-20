@@ -7,7 +7,7 @@ import { db, saveSettings } from './store'
 import { setNotesShortcut, stopNotes } from './meetings'
 import type { Settings } from '../shared/types'
 import { combos, machine, overlayLog, pushState, refreshGpu, res, S } from './state'
-import { releaseHold } from './dictation'
+import { releaseHold, settleTest } from './dictation'
 
 export const toOverlay = (cmd: string, payload: Record<string, unknown> = {}) => S.overlay?.webContents.send('cmd', { cmd, ...payload })
 export const fromOverlay = (e: Electron.IpcMainEvent) => !!S.overlay && e.sender === S.overlay.webContents
@@ -121,6 +121,7 @@ export function createOverlay(): void {
     overlayLog(`renderer gone: ${d.reason}`)
     if (S.quitting) return
     S.phase = 'idle'
+    settleTest(S.sessionId, 'Recording stopped unexpectedly. Try again.')
     machine.sync(false)
     releaseHold()
     stopNotes() // the recorder died with the overlay: end the meeting instead of leaving it live and silent

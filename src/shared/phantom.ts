@@ -22,7 +22,9 @@ export function levels(wav: Uint8Array, tailMs = 800): { all: number; tail: numb
     if (i % 160 === 159 || i === n - 1) (blocks.push(blockPeak), (blockPeak = 0))
   }
   // speech = blocks near the clip's own loudest level (so a whisper counts, and one click sample among silence does not), never below the noise floor
-  const floor = Math.max(0.004, all * 0.3)
+  // and never without contrast against the clip's own noise (p20 = 20th-percentile block): steady fan noise is not speech
+  const p20 = [...blocks].sort((a, b) => a - b)[Math.floor(blocks.length * 0.2)] ?? 0
+  const floor = Math.max(0.004, all * 0.3, 2.5 * p20)
   return { all, tail, ms: (n / 16000) * 1000, speechMs: blocks.filter((b) => b > floor).length * 10 }
 }
 
@@ -47,9 +49,9 @@ export function liftWav(wav: Uint8Array): Uint8Array {
 }
 
 /** Removes an invented closing "Thank you." (silent tail) or an invented lone "Thank you." (very short or faint clip). */
-export function dropPhantomThanks(text: string, wav: Uint8Array, lone = true): string {
+export function dropPhantomThanks(text: string, wav: Uint8Array): string {
   const { all, tail, speechMs } = levels(wav)
-  if (lone && STOCK_PHRASE.test(text)) return speechMs < 150 ? '' : text // lone = false: earlier chunks exist, so this is only a tail
+  if (STOCK_PHRASE.test(text)) return speechMs < 150 ? '' : text
   const m = THANKS.exec(text)
   return m && tail < all * 0.12 ? text.slice(0, m.index).trim() : text // relative: a whispered clip is judged like a loud one
 }

@@ -2,9 +2,9 @@ import fs from 'fs'
 import { switchEngine, type Target } from '../shared/engineSwitch'
 import { download, MODELS, modelPath, remove as removeModel, userDownloaded } from './models'
 import type { ModelId } from '../shared/engineSwitch'
-import { groqTranscribe } from './groq'
+import { GroqError, groqTranscribe } from './groq'
 import { db, saveSettings } from './store'
-import { WhisperEngine } from './stt'
+import { sleep, WhisperEngine } from './stt'
 import { bundled, curModel, engine, EXE_DIR, groqKey, overlayLog, pushState, res, S, useLocal } from './state'
 import { applySettings } from './windows'
 
@@ -16,10 +16,22 @@ export function warmNotesEngine(): WhisperEngine {
   }
   return S.notesEngine
 }
+/** A local model file exists, so the notes engine can run without Groq. */
+export const hasLocalModel = (): boolean => !!modelPath(db.settings.localModel, bundled)
 /** Same route as dictation: Groq when the engine mode is Groq-only (no local model to run), else the notes engine. */
 export const notesTranscribe = async (a: Uint8Array, o: { language: string; vocabulary: string[] }) => {
   const key = groqKey()
-  if (!useLocal() && key) return { text: await groqTranscribe(a, key), language: 'en' }
+  if (!useLocal() && key) {
+    try {
+      return { text: await groqTranscribe(a, key), language: 'en' }
+    } catch (e) {
+      if (!(e instanceof GroqError && e.kind === 'rate')) throw e
+      if (!hasLocalModel()) { // no local engine to fall back to: wait out the rate window, one more try
+        await sleep(60_000)
+        return { text: await groqTranscribe(a, key), language: 'en' }
+      }
+    }
+  }
   return warmNotesEngine().transcribe(a, 'audio/wav', o)
 }
 

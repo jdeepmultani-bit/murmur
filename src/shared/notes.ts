@@ -189,9 +189,9 @@ export const isHallucination = (text: string, peak: number): boolean => {
   return peak < 0.01 && w.length <= 2 && w.every((x) => STOCK.has(x))
 }
 /** Counts as someone speaking (keeps a note alive): 3+ real words on an audible chunk, or a clearly loud chunk even if whisper failed. */
-/** Chunks quieter than this are not sent to whisper; the same level counts as audible for isSpeech. */
+/** Chunks quieter than this are not sent to whisper; isSpeech needs 0.01 before transcribed words count. */
 export const QUIET_PEAK = 0.003
-export const isSpeech = (text: string, peak: number): boolean => (peak >= QUIET_PEAK && !isHallucination(text, peak) && WORDS(text).length >= 3) || peak >= 0.05
+export const isSpeech = (text: string, peak: number): boolean => (peak >= 0.01 && !isHallucination(text, peak) && WORDS(text).length >= 3) || peak >= 0.05
 
 /** The mic can pick up the speakers: a quiet 'me' line of 5+ words, 80% of which the call audio said at about the same time, is an echo. A loud mic line is the user really speaking. */
 export function dropEchoes(lines: MeetingLine[]): MeetingLine[] {

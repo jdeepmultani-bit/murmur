@@ -52,10 +52,27 @@ export class Recorder {
   private pos = 0 // samples seen since the mic went live
   private mute: [number, number] | null = null // start tick window, zeroed (not dropped) so speech before it is kept
 
-  private cut(): void {
-    if (this.segPeak >= SPEECH_FLOOR) this.onSegment(encodeWav(this.chunks))
-    this.chunks = []
-    this.segLen = this.quietRun = this.segPeak = 0
+  /** atCap: no pause came (noisy room), so cut at the quietest moment of 20-28 s instead of mid-word at the buffer end. */
+  private cut(atCap = false): void {
+    let seg = this.chunks
+    let rest = new Float32Array(0)
+    if (atCap) {
+      const all = new Float32Array(this.segLen)
+      let o = 0
+      for (const c of this.chunks) (all.set(c, o), (o += c.length))
+      const i = silenceCut(all, 16000, 20, 28)
+      if (i > 0 && i < all.length) (seg = [all.subarray(0, i)], (rest = all.subarray(i)))
+    }
+    if (this.segPeak >= SPEECH_FLOOR) this.onSegment(encodeWav(seg))
+    this.chunks = rest.length ? [rest] : []
+    this.segLen = rest.length
+    this.quietRun = this.segPeak = 0
+    for (let k = 0; k < rest.length; k += 1024) {
+      let s = 0
+      const e = Math.min(rest.length, k + 1024)
+      for (let j = k; j < e; j++) s += rest[j] * rest[j]
+      this.segPeak = Math.max(this.segPeak, Math.sqrt(s / (e - k)))
+    }
   }
 
   async start(deviceId: string, onBands: (bands: number[], rms: number) => void, onSegment: (wav: Uint8Array) => void = () => {}, startSound = false): Promise<void> {
@@ -101,7 +118,8 @@ export class Recorder {
       this.quietRun = r < pauseBelow(this.segPeak) ? this.quietRun + x.length : 0
       // long dictations only: cut at the first 0.4 s pause after 20 s, never past 28 s (engine window is 30 s). Short ones go whole: whisper is far more accurate with the full sentence (benchmark WER 5.8% whole vs 9.3% cut at short pauses)
       this.onTail?.(r)
-      if (!this.onTail && ((this.segLen >= 320000 && this.quietRun >= 6400) || this.segLen >= 448000)) this.cut()
+      const pause = this.segLen >= 320000 && this.quietRun >= 6400
+      if (!this.onTail && (pause || this.segLen >= 448000)) this.cut(!pause)
     }
     const mute = this.ctx.createGain()
     mute.gain.value = 0

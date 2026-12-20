@@ -13,7 +13,7 @@ function wav(...segments: [number, number][]): Uint8Array {
 
 describe('phantom thank you', () => {
   it('keeps a whispered real "thank you" in a quiet clip, drops one after a silent tail', () => {
-    expect(dropPhantomThanks('Thank you.', wav([3, 0.02]))).toBe('Thank you.')
+    expect(dropPhantomThanks('Thank you.', wav([1, 0], [3, 0.02]))).toBe('Thank you.') // whispered over silence
     expect(dropPhantomThanks('See you soon. Thank you.', wav([3, 0.01], [0.4, 0.008]))).toBe('See you soon. Thank you.')
     expect(dropPhantomThanks('See you soon. Thank you.', wav([3, 0.01], [1.2, 0.0003]))).toBe('See you soon.')
   })
@@ -31,12 +31,15 @@ describe('phantom thank you', () => {
     expect(dropPhantomThanks('I will send it tomorrow. Thank you.', wav([3, 0.4], [0.4, 0.3]))).toBe('I will send it tomorrow. Thank you.')
   })
   it('drops a lone "Thank you." from a short or faint clip, keeps one from a real clip', () => {
-    expect(dropPhantomThanks('Thank you.', wav([0.8, 0.2]))).toBe('Thank you.')
+    expect(dropPhantomThanks('Thank you.', wav([0.3, 0], [0.8, 0.2]))).toBe('Thank you.')
     expect(dropPhantomThanks('Thank you.', wav([0.1, 0.2]))).toBe('')
-    expect(dropPhantomThanks('Okay.', wav([0.8, 0.0005]), false)).toBe('Okay.') // a tail after streamed chunks is not a lone phrase
-    expect(dropPhantomThanks('Thank you.', wav([1.2, 0.2]))).toBe('Thank you.')
+    expect(dropPhantomThanks('Thank you.', wav([0.4, 0], [1.2, 0.2]))).toBe('Thank you.')
     expect(dropPhantomThanks('Thank you.', wav([3, 0.002]))).toBe('') // at the noise floor: nobody spoke (a whispered clip at 0.02 is kept, see above)
-    expect(dropPhantomThanks('Thank you.', wav([3, 0.3]))).toBe('Thank you.')
+    expect(dropPhantomThanks('Thank you.', wav([1, 0], [3, 0.3]))).toBe('Thank you.')
+  })
+  it('steady fan noise is not speech, a word above the noise is', () => {
+    expect(dropPhantomThanks('Thank you.', wav([2, 0.01]))).toBe('')
+    expect(dropPhantomThanks('Thank you.', wav([1, 0.01], [0.3, 0.2], [1, 0.01]))).toBe('Thank you.')
   })
   it('a single click in a silent clip is not speech', () => {
     const w = wav([0.4, 0.0005], [1, 0.0005])

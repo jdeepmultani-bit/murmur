@@ -187,6 +187,7 @@ describe('review fixes', () => {
     expect(isHallucination('you', 0.2)).toBe(false)
     expect(isHallucination('send the report', 0.004)).toBe(false)
     expect(isSpeech('you', 0.004)).toBe(false)
+    expect(isSpeech('send me the report', 0.005)).toBe(false) // noise with invented words
     expect(isSpeech('send me the report', 0.02)).toBe(true)
     expect(isSpeech('', 0.3)).toBe(true) // loud but whisper failed
     expect(isSpeech('hmm ok', 0.02)).toBe(false)

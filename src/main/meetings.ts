@@ -12,6 +12,7 @@ import type { Meeting } from '../shared/types'
 import { db, deleteMeeting, saveMeeting } from './store'
 import { listWindows } from './platform'
 import { groqAsk } from './groq'
+import { hasLocalModel } from './engine'
 import { sleep, type Transcript, type TranscribeOptions } from './stt'
 
 export interface MeetingDeps {
@@ -36,6 +37,9 @@ let backlog = 0 // seconds of audio queued for whisper
 const BACKLOG_WARN = 120, BACKLOG_MAX = 600
 let watched: string | null = null // call app the note was started for; null = started by hand
 let lastSpeech = 0
+let failedRun = 0 // consecutive chunks whose transcription failed
+let warned = false // the overlay note is shown once per meeting
+const NOT_WORKING = 'Notes are not being transcribed: check the speech engine'
 let goneSince: number | null = null
 const shown = new Set<Notification>() // keeps notifications alive until clicked/closed, or GC drops the click handler
 
@@ -49,6 +53,9 @@ export function startNotes(appName = 'Meeting', title = '', detected = false): v
   backlog = 0
   lastSpeech = now.getTime()
   goneSince = null
+  failedRun = 0
+  warned = false
+  if (db.settings.engineMode === 'groq' && !groqKey() && !hasLocalModel()) (warned = true, deps.toOverlay('note', { message: NOT_WORKING }))
   deps.onStart?.()
   deps.toOverlay('notes', { on: true, id: live.id, deviceId: db.settings.micDeviceId, keepAudio: db.settings.keepMeetingAudio })
   deps.push()
@@ -118,7 +125,10 @@ export function onChunk(id: string, who: string, audio: Uint8Array, offsetMs: nu
           const tr = await deps.transcribe(audio, { language: 'en', vocabulary: deps.vocabulary() })
           text = cleanChunk(dropPhantomThanks(tr.text, audio))
           if (isHallucination(text, peak)) text = ''
-        } catch { /* a failed chunk is skipped; the meeting carries on */ }
+          failedRun = 0
+        } catch { // a failed chunk is skipped; the meeting carries on, but the user hears about a run of failures
+          if (++failedRun >= 3 && !warned) (warned = true, deps.toOverlay('note', { message: NOT_WORKING }))
+        }
       }
       if (!live || live.id !== id) return
       if (text) {

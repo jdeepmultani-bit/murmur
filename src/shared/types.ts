@@ -12,6 +12,7 @@ export interface Settings {
   micDeviceId: string
   language: string
   threads: number // whisper.cpp CPU threads
+  settingsV: number // one-time migrations done (2 = threads default)
   british: boolean
   rewrite: boolean // off: only capitals, punctuation and um/uh change. on: also British spelling, spoken corrections, repeated-word collapse
   styles: Record<'personal' | 'work' | 'email' | 'other', Style>
@@ -92,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   micDeviceId: '',
   language: 'en',
   threads: defaultThreads(globalThis.navigator?.hardwareConcurrency ?? 8), // only the main process builds defaults
+  settingsV: 0,
   british: false,
   rewrite: false,
   styles: { personal: 'casual', work: 'neutral', email: 'neutral', other: 'neutral' },

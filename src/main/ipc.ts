@@ -93,7 +93,7 @@ export function registerIpc(): void {
   ipcMain.on('notes:error', (e, id: string) => fromOverlay(e) && notesError(id))
   ipcMain.on('dictate:chunk', (e, id: number, audio: Uint8Array) => {
     if (!fromOverlay(e) || id !== S.sessionId || S.phase === 'idle') return
-    S.pre.push(stt(audio).then((t) => t, () => null))
+    S.pre.push({ audio, p: stt(audio).then((t) => t, () => null) })
   })
   ipcMain.on('overlay:audio', (e, id: number, audio: Uint8Array, mime: string, durationMs: number, peak: number) => {
     if (fromOverlay(e)) void processAudio(id, audio, mime, durationMs, peak)

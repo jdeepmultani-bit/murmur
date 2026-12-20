@@ -15,13 +15,15 @@ import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type P
 import { showDash, toOverlay } from './windows'
 
 /** Speech to text with the chosen engine. One Groq attempt per request; it falls back only to a backup that is ready, never on a rejected key. */
-export async function stt(audio: Uint8Array, lone = true): Promise<string> {
-  return dropPhantomThanks(await sttRaw(liftWav(audio)), audio, lone) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
+export async function stt(audio: Uint8Array): Promise<string> {
+  return dropPhantomThanks(await sttRaw(liftWav(audio)), audio) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
 }
 const RANK = { groq: 0, local: 1, fallback: 2 }
 /** Parallel chunks finish in any order: the dictation's "via" is the worst of its parts (fallback > local > groq). */
-const via = (v: keyof typeof RANK): void => void (RANK[v] > RANK[S.sttVia] && (S.sttVia = v))
+const markVia = (v: keyof typeof RANK): void => void (RANK[v] > RANK[S.sttVia] && (S.sttVia = v))
 async function sttRaw(audio: Uint8Array): Promise<string> {
+  const sid = S.sessionId
+  const via = (v: keyof typeof RANK): void => void (sid === S.sessionId && markVia(v)) // a result of a session that is no longer current is ignored
   if (localFirst() && engine.status.state === 'starting') toOverlay('note', { message: 'Speech engine starting…' }) // the first dictation waits for the model to load
   const mode = db.settings.engineMode
   const key = groqKey()
@@ -39,9 +41,10 @@ async function sttRaw(audio: Uint8Array): Promise<string> {
       return t
     }
   }
-  via('local')
   try {
-    return (await engine.transcribe(audio, 'audio/wav', { language: 'en', vocabulary: [] })).text
+    const t = (await engine.transcribe(audio, 'audio/wav', { language: 'en', vocabulary: [] })).text
+    via('local')
+    return t
   } catch (e) {
     if (mode !== 'localThenGroq' || !key) throw e
     const t = await groqTranscribe(audio, key)
@@ -137,7 +140,7 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
   if (s.groqFormat) warmGroq()
   const t0 = Date.now()
   // the tail starts transcribing while earlier chunks may still be pending (Groq runs them in parallel)
-  const [pre, tailText] = await Promise.all([prefix, audio.length > 44 + 4800 ? stt(audio, typeof prefix === 'string' ? !prefix : S.pre.length === 0) : ''])
+  const [pre, tailText] = await Promise.all([prefix, audio.length > 44 + 4800 ? stt(audio) : ''])
   const tr = { text: joinSegments(`${pre} ${tailText}`), language: 'en' }
   const t1 = Date.now()
   const email = s.emailLayout === 'anyApp' || (s.emailLayout === 'emailApps' && categoryOf(exe, title) === 'email')
@@ -180,7 +183,7 @@ const wordCount = (t: string) => (t.match(/[\p{L}\p{N}]+/gu) ?? []).length
 export async function processAudio(id: number, audio: Uint8Array, mime: string, durationMs: number, peak: number): Promise<void> {
   if (id !== S.sessionId || S.phase !== 'processing') return
   S.gotAudio = true
-  let prefix = ''
+  const chunks = S.pre // streamed segments, each with its audio so a failed one can be redone
   let pre: Promise<string> = Promise.resolve('')
   const test = S.testSession?.id === id ? S.testSession : null
   if (test) S.testSession = null
@@ -191,14 +194,13 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     }
     toOverlay('processing')
     const tAudio = Date.now()
-    pre = Promise.all(S.pre).then((parts) => {
-      prefix = parts.filter((p) => p !== null).join(' ') // a failed chunk must not take the earlier chunks' text with it
-      if (parts.includes(null)) throw new Error('Transcription failed')
-      return prefix
+    pre = Promise.all(chunks.map((c) => c.p)).then((parts) => {
+      if (parts.includes(null)) throw new Error('Transcription failed') // never paste text with a middle section missing
+      return parts.join(' ')
     })
     pre.catch(() => {}) // the failure is reported through transcribeAndClean
     const { raw, text, fx, subject, email, ms } = await transcribeAndClean(audio, mime, S.targetApp, pre, S.targetTitle)
-    if (id !== S.sessionId) return // cancelled while transcribing
+    if (id !== S.sessionId) return void test?.done({ error: 'Cancelled' }) // cancelled while transcribing: the setup test must not hang
     if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
     if (!text) return void (logTo('timing.log', `no paste: ${raw.trim() ? `cleanup removed everything from "${raw.slice(0, 60)}"` : 'empty transcript'}`), toOverlay('empty'))
     const how = S.sttVia
@@ -214,7 +216,8 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
   } catch (e) {
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
     logTo('timing.log', `no paste: error: ${(e as Error).message}`)
-    S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, prefix: await pre.catch(() => prefix) }
+    const f = (S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, parts: chunks.map((c) => c.audio) as (string | Uint8Array)[] })
+    void Promise.all(chunks.map((c) => c.p)).then((r) => { if (S.failed === f) f.parts = r.map((t, i) => t ?? chunks[i].audio) }) // keep the text of chunks that worked; retry redoes only the failed ones
     toOverlay('error', { message: (e as Error).message || 'Transcription failed' })
     pushState()
   } finally {
@@ -226,7 +229,7 @@ export async function retry(): Promise<{ ok: boolean; error?: string; text?: str
   if (!S.failed) return { ok: false, error: 'Nothing to retry' }
   try {
     const f = S.failed
-    const { raw, text, fx, subject } = await transcribeAndClean(f.audio, f.mime, f.app, f.prefix, f.title)
+    const { raw, text, fx, subject } = await transcribeAndClean(f.audio, f.mime, f.app, Promise.all(f.parts.map((p) => (typeof p === 'string' ? p : stt(p)))).then((a) => a.join(' ')), f.title)
     S.failed = null
     if (text) {
       await clipboard.writeText(subject ? `Subject: ${subject}\n\n${text}` : text)

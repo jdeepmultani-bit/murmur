@@ -62,8 +62,8 @@ export const S = {
   targetApp: '',
   targetTitle: '',
   gotAudio: false, // overlay delivered this session's audio
-  failed: null as { audio: Uint8Array; mime: string; app: string; title: string; durationMs: number; prefix: string } | null,
-  pre: [] as Promise<string | null>[],
+  failed: null as { audio: Uint8Array; mime: string; app: string; title: string; durationMs: number; parts: (string | Uint8Array)[] } | null, // parts: text of streamed chunks that worked, audio of those to redo
+  pre: [] as { audio: Uint8Array; p: Promise<string | null> }[],
   // setup mic test: this session runs the real pipeline but returns the text to the wizard instead of pasting it
   testSession: null as { id: number; done: (r: { text?: string; error?: string }) => void } | null, // segments transcribed while the user is still speaking
   lostKeyCheck: undefined as NodeJS.Timeout | undefined,
