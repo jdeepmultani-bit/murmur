@@ -1,0 +1,159 @@
+/* Style, Settings and first-run setup (builder T3). Uses T1's tokens only; never redefines them.
+   Shared pieces (.card, .row, .toggle, .seg, .btn, inputs) are styled by T1 in styles.css. */
+
+/* ---- card title: icon chip + title + one muted line */
+.cardTitle { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; min-width: 0; }
+.cardTitle h3 { font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+.cardTitle p { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.chipIcon { width: 38px; height: 38px; display: grid; place-items: center; flex: none; border-radius: 12px; background: var(--tint); color: var(--accent); }
+.chipIcon.c2 { background: var(--mint); color: var(--text); }
+.chipIcon.c3 { background: var(--peach); color: var(--text); }
+.chipIcon.c4 { background: var(--rose); color: var(--text); }
+:is(.stylePage, .settingsPage) .card > .cardTitle + * { margin-top: 0; }
+
+/* ---- Style: live preview */
+.stylePage .preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.stylePage .preview textarea { min-height: 138px; height: 100%; resize: vertical; background: var(--field); border: 0; border-radius: 14px; padding: 12px 14px; font-size: 15px; line-height: 1.55; }
+.stylePage .previewOut { background: var(--tint); border-radius: 14px; padding: 12px 14px; min-height: 138px; overflow-wrap: anywhere; }
+.stylePage .previewOut strong { display: block; font-size: 13px; color: var(--accent); margin-bottom: 6px; }
+.stylePage .previewOut p { font-size: 15px; line-height: 1.55; white-space: pre-wrap; transition: opacity .28s var(--ease); }
+
+/* ---- Style: tone per app */
+.toneBar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.toneTabs { position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sidebar); }
+.toneTabs button { border-radius: 999px; padding: 6px 14px; font-size: 13px; line-height: 1.35; color: var(--muted); white-space: nowrap; transition: background .32s var(--ease), color .32s var(--ease), box-shadow .32s var(--ease); }
+.toneTabs button:hover { color: var(--text); }
+.toneTabs button.on { background: var(--card); color: var(--text); font-weight: 650; box-shadow: 0 1px 4px #0000001a; }
+.toneExample { background: var(--field); border-radius: 15px; padding: 16px 18px; min-height: 132px; font-size: 15px; line-height: 1.55; animation: t3Fade .32s var(--ease) both; }
+.toneApps { margin-top: 10px; }
+.chat { display: grid; gap: 6px; }
+.chat .bubble { width: fit-content; max-width: 78%; padding: 8px 13px; border-radius: 16px 16px 16px 5px; background: var(--card); }
+.chat .bubble.mine { margin-left: auto; border-radius: 16px 16px 5px 16px; background: var(--tint); }
+.workMsg { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
+.workMsg .avatar { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--tint); color: var(--accent); font-size: 13px; font-weight: 700; }
+.workMsg p { margin-top: 2px; }
+.mail { display: grid; gap: 10px; max-width: 66ch; }
+.mailMeta { display: grid; gap: 3px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.mailMeta b { color: var(--text); font-weight: 650; }
+.docPara { max-width: 66ch; }
+
+/* ---- Style: custom rules */
+.stylePage .pairs { display: grid; gap: 8px; }
+.stylePage .pair { display: grid; grid-template-columns: 1fr auto 1fr auto auto; align-items: center; gap: 10px; color: var(--muted); }
+.stylePage .pair.new { padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--line); }
+.stylePage .tag { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--field); }
+
+/* ---- Settings grid */
+.setGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap, 24px); align-items: stretch; }
+.setGrid > :nth-child(3) { grid-column: 1 / -1; }
+.settingsPage .row select, .settingsPage .row .rowCtl > input:not([type=range]):not([type=checkbox]) { width: 200px; max-width: 100%; }
+.settingsPage .row > .grow { min-width: 120px; }
+.micBlock .link { font-size: 13px; font-weight: 500; color: var(--muted); }
+.micBlock { display: grid; gap: 8px; margin: 4px 0 6px; justify-items: start; }
+.micBlock .micTest { display: grid; gap: 10px; justify-items: start; width: 100%; }
+.micBlock .meter { display: flex; gap: 3px; width: 100%; height: 7px; }
+.micBlock .meter span { flex: 1; width: auto; height: 7px; border-radius: 3px; background: var(--field); transition: background .12s linear; }
+.micBlock .meter span.lit { background: var(--chart); }
+.updNow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+
+/* ---- Appearance: look tiles with little previews */
+.lookPick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+.lookTile { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 10px 10px 12px; border-radius: 16px; background: var(--field); transition: background .28s var(--ease), box-shadow .28s var(--ease); }
+.lookTile:hover { background: var(--hover); }
+.lookTile.on { background: var(--tint); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+.lookTile b { margin-top: 8px; font-size: 14px; }
+.lookPrev { --bg: #fafbf8; --rl: #f0f2ed; --cd: #fff; --ac: #265947; --tn: #deece3; --t2: #dbe2dc;
+  width: 100%; aspect-ratio: 16 / 8.5; display: grid; grid-template-columns: 26% 1fr; overflow: hidden; border-radius: 10px; background: var(--bg); box-shadow: 0 1px 3px #0000001a; }
+.lookPrev.fresh { --bg: #f3f6fb; --rl: #eaf0f9; --ac: #294ca5; --tn: #294a9b; --t2: #f7e9dc; }
+[data-theme="dark"] .lookPrev { --bg: #191f1c; --rl: #151b18; --cd: #232b27; --ac: #a5d4bc; --tn: #253f33; --t2: #303b35; }
+[data-theme="dark"] .lookPrev.fresh { --bg: #171e2d; --rl: #131b2b; --cd: #202b40; --ac: #b3c7ff; --tn: #293f79; --t2: #4b3b36; }
+.lookPrev i { display: block; }
+.lpRail { background: var(--rl); padding: 8px 6px; display: grid; gap: 5px; align-content: start; }
+.lpRail i { height: 4px; border-radius: 2px; background: var(--t2); }
+.lpRail i:first-child { background: var(--ac); width: 70%; }
+.lpBody { padding: 8px; display: grid; gap: 6px; grid-template-rows: 1fr auto; }
+.lpHero { border-radius: 6px; background: var(--tn); }
+.lpRow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 16px; }
+.lpRow i { border-radius: 5px; background: var(--cd); box-shadow: 0 1px 2px #0000001a; }
+.lpRow i:last-child { background: var(--t2); }
+
+/* ---- speech engine: three choice cards (Settings and setup) */
+.gpuNote { margin: -6px 0 12px; }
+.choiceGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; text-align: left; padding: 12px; border-radius: 14px; background: var(--field); color: var(--text); transition: background .28s var(--ease), box-shadow .28s var(--ease), color .28s var(--ease); }
+.choice svg { color: var(--muted); margin-bottom: 4px; }
+.choice b { font-size: 15px; font-weight: 650; }
+.choice > span { font-size: 13px; color: var(--muted); }
+.choice:hover:not(:disabled) { background: var(--hover); }
+.choice[aria-pressed="true"] { background: var(--tint); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
+.choice[aria-pressed="true"] svg { color: var(--accent); }
+.choice .engineFoot { margin-top: auto; padding-top: 4px; font-style: normal; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dlBar { width: 90px; max-width: 100%; height: 5px; border-radius: 3px; background: var(--card); overflow: hidden; }
+.dlBar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s var(--ease); }
+
+/* ---- shortcuts look like fields */
+.keyCap { display: flex; gap: 6px; align-items: center; }
+.keyCap .keyCapBtn { min-width: 160px; justify-content: flex-start; padding: 9px 12px; border: 0; border-radius: var(--r-ctl, 12px); background: var(--field); font-size: 15px; font-weight: 450; font-variant-numeric: tabular-nums; }
+.keyCap .keyCapBtn:hover:not(:disabled) { background: var(--hover); }
+.keyCap .keyCapBtn.live { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); animation: t3Pulse 1.6s ease-in-out infinite; }
+.keyCap .iconBtn { border-radius: 10px; }
+
+/* ---- Groq key, how-to, AI test */
+.groqKey { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.groqKey input { flex: 1; min-width: 200px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+.howTo { margin: 4px 0 10px; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+.howTo b { color: var(--text); }
+.howTo code { padding: 1px 6px; border-radius: 6px; background: var(--field); }
+.howToWrap summary { cursor: pointer; color: var(--accent); font-weight: 600; margin: 6px 0; }
+.aiTest { display: grid; gap: 6px; justify-items: start; margin-top: 6px; }
+
+/* ---- privacy list */
+.settingsPage .privacy { list-style: none; display: grid; gap: 10px; }
+.settingsPage .privacy li { position: relative; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.settingsPage .privacy li b { display: block; color: var(--text); font-size: 14px; font-weight: 650; }
+.settingsPage .privacy li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 7px; height: 7px; border-radius: 50%; background: var(--chart); }
+
+/* ---- first-run setup (markup in App.tsx) */
+.onboard { height: 100%; overflow: auto; display: grid; place-items: center; padding: 32px; background: var(--stage); }
+.onboardCard { width: min(640px, 100%); display: grid; gap: 16px; padding: 32px; border-radius: var(--r-card, 24px); background: var(--card); box-shadow: var(--shadow); animation: t3Rise .34s var(--ease) both; }
+.onboardCard h1 { font-size: 30px; font-weight: 750; letter-spacing: -.035em; line-height: 1.15; }
+.onboardCard h1 em { font-style: normal; color: var(--accent); }
+.onboardCard h1:focus { outline: none; }
+.onboard .lead { color: var(--muted); font-size: 15px; line-height: 1.6; }
+.onboard .nameInput { width: 100%; font-size: 16px; padding: 11px 14px; }
+.onboard .privacy { list-style: none; display: grid; gap: 8px; }
+.onboard .privacy li { position: relative; padding: 10px 14px 10px 32px; border-radius: 14px; background: var(--field); color: var(--muted); font-size: 13px; }
+.onboard .privacy li b { color: var(--text); }
+.onboard .privacy li::before { content: ""; position: absolute; left: 14px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--chart); }
+.onboard .keyRows { display: grid; gap: 8px; }
+.onboard .keyRows > div { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--field); }
+.onboard .keyRows > div > span { grid-column: 1; }
+.onboard .keyRows > div > .keyCap { grid-column: 2; grid-row: 1 / span 2; }
+.onboard .keyRows .keyCapBtn { background: var(--card); }
+.onboard .micTest { display: grid; gap: 10px; justify-items: start; }
+.onboard .meter { display: flex; gap: 3px; width: 100%; height: 7px; }
+.onboard .meter span { flex: 1; width: auto; height: 7px; border-radius: 3px; background: var(--field); }
+.onboard .meter span.lit { background: var(--chart); }
+.onboard .pipeTest { display: grid; gap: 6px; justify-items: start; }
+.onboard .summary { list-style: none; display: grid; gap: 6px; }
+.onboard .summary li { display: flex; justify-content: space-between; gap: 16px; padding: 11px 14px; border-radius: 12px; background: var(--field); }
+.onboard .summary li span { color: var(--muted); }
+.onboard .onboardNav { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 0; }
+.onboard .dots { display: flex; gap: 6px; flex: 1; }
+.onboard .dots span { width: 7px; height: 7px; border-radius: 999px; background: var(--line); transition: width .32s var(--ease), background .32s var(--ease); }
+.onboard .dots span.on { width: 22px; background: var(--accent); }
+
+@keyframes t3Fade { from { opacity: 0; } }
+@keyframes t3Rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes t3Pulse { 50% { opacity: .6; } }
+
+@media (max-width: 1000px) {
+  .setGrid, .stylePage .preview { grid-template-columns: 1fr; }
+  .setGrid > * { grid-column: auto !important; }
+}
+@media (max-width: 760px) { .choiceGrid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .toneExample, .onboardCard, .keyCap .keyCapBtn.live { animation: none; }
+  .choice, .lookTile, .toneTabs button, .dots span, .dlBar i, .micBlock .meter span { transition: none; }
+}
