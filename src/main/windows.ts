@@ -4,7 +4,7 @@ import { displayAt, dockBounds, onAnyDisplay, type Disp } from '../shared/placem
 import { db, saveSettings } from './store'
 import { setNotesShortcut } from './meetings'
 import type { Settings } from '../shared/types'
-import { checkOnOpen, combos, machine, overlayLog, pushState, refreshGpu, res, S } from './state'
+import { combos, machine, overlayLog, pushState, refreshGpu, res, S } from './state'
 import { releaseHold } from './dictation'
 
 export const toOverlay = (cmd: string, payload: Record<string, unknown> = {}) => S.overlay?.webContents.send('cmd', { cmd, ...payload })
@@ -36,7 +36,6 @@ function loadPage(win: BrowserWindow, page: string, hash = ''): void {
 const webPrefs = { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 export function showDash(page = ''): void {
-  checkOnOpen()
   if (page === 'settings') void refreshGpu() // engine settings: the graphics card may have changed since the cached look
   if (!S.dash || S.dash.isDestroyed()) {
     const w = (S.dash = new BrowserWindow({

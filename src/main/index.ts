@@ -8,8 +8,8 @@ import { applyVault, stopVault } from './vault'
 import { initMeetings, stopMeetings } from './meetings'
 import { foregroundApp, setOnEscape, startKeyHook, stopKeyHook } from './platform'
 import { allowedUrl } from './net'
-import { checkNow, initUpdates } from './updates'
-import { autoUpdateCheck, bundled, combos, curModel, engine, groqKey, machine, pushState, refreshGpu, res, S, useLocal } from './state'
+import { initUpdates } from './updates'
+import { bundled, combos, curModel, engine, groqKey, machine, pushState, refreshGpu, res, S, useLocal } from './state'
 import { buildTrayMenu, createOverlay, isOverlay, showDash, toOverlay, watchDisplays } from './windows'
 import { endDrag } from './drag'
 import { registerIpc } from './ipc'
@@ -58,13 +58,9 @@ else {
     }, onCombo)
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()
-    initUpdates(pushState)
+    initUpdates({ enabled: () => db.settings.checkUpdates, tried: () => db.settings.triedUpdate, setTried: (v) => saveSettings({ triedUpdate: v }), busy: () => ({ dictating: S.phase !== 'idle', meeting: db.meetings.some((m) => !m.endedAt), dashFocused: !!S.dash?.isFocused() }) })
     // start with Windows is on by default; installs from before that default get it switched on once
     if (!db.settings.loginDefaulted) saveSettings({ launchAtLogin: true, loginDefaulted: true })
-    // look for an update just after launch and show the button; if there is no internet yet, try again every 15 seconds until GitHub answers
-    const launchCheck = async (): Promise<void> => { if (db.settings.checkUpdates) { S.lastUpdateCheck = Date.now(); if (!(await checkNow())) setTimeout(() => void launchCheck(), 15_000) } }
-    setTimeout(() => void launchCheck(), 2_000)
-    setInterval(() => void autoUpdateCheck(), 24 * 3600_000)
     // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk
     if (userDownloaded('turbo') && fs.existsSync(bundled(MODELS.turbo.file)) && fs.statSync(bundled(MODELS.turbo.file)).size === MODELS.turbo.bytes) {
       try { removeModel('turbo') } catch { /* in use elsewhere: try again next start */ }

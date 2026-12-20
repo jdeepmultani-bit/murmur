@@ -119,15 +119,6 @@ export function Home({ s }: P) {
         </div>
       )}
       {retry && <p className="muted small">{retry}</p>}
-      {s.update && (
-        <div className="banner">
-          <Icon name="refresh" size={16} />
-          <span className="grow">Murmur {s.update.version} is available. One click updates it and keeps your settings.</span>
-          <button className="btn small" disabled={s.update.state === 'downloading' || s.update.state === 'installing'} onClick={() => api.invoke('update:install')}>
-            {s.update.state === 'downloading' ? `Downloading ${s.update.pct}%` : s.update.state === 'installing' ? 'Restarting…' : 'Update now'}
-          </button>
-        </div>
-      )}
 
       <div className="stats">
         {[
@@ -677,14 +668,13 @@ export function SettingsPage({ s, update }: P) {
         <Row label="Copy to clipboard" hint="Every dictation stays on your clipboard so you can paste it again. Off puts back whatever you had copied before.">
           <Toggle on={st.keepClipboard} onChange={(v) => update({ keepClipboard: v })} label="Copy to clipboard" />
         </Row>
-        <Row label="Check for updates automatically" hint="Looks for a newer version every time Murmur starts and shows an Update button at the top right. Nothing is downloaded or installed until you click it.">
-          <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Check for updates automatically" />
+        <Row label="Update automatically" hint={`Murmur downloads new versions in the background and installs them when you're not dictating. You have ${s.version}.`}>
+          <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Update automatically" />
           <button
             className="btn ghost small"
             onClick={async () => {
-              setUpd('Checking…')
-              const r = await api.invoke<{ ok: boolean }>('update:check')
-              setUpd(r.ok ? 'Checked.' : 'Could not reach GitHub.')
+              const r = await api.invoke<{ status: string; version: string }>('update:check')
+              setUpd(r.status === 'uptodate' ? 'Up to date' : r.status === 'downloading' ? `Downloading ${r.version}…` : r.status === 'waiting' ? "Will install when you're not dictating" : r.status === 'blocked' ? "Update couldn't install by itself. Restart Murmur to finish." : "Couldn't reach GitHub")
             }}
           >
             Check now
