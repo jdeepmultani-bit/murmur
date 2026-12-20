@@ -43,6 +43,7 @@ export interface Settings {
   groqKey: string // stored encrypted by the main process ('enc:' + base64); the dashboard only sees whether one is set
   groqFormat: boolean // optional AI cleanup via Groq (text only): backtracking, false starts, lists, emails; rejected if it adds any word
   notesKeys: string[] // meeting notes start/stop
+  keepMeetingAudio: boolean // keep each meeting's audio (compressed) in the app folder, for playback
   dock: 'right' | 'left' | 'top' | 'bottom' // screen edge of the bar; it follows the mouse to other screens while idle
 }
 
@@ -118,12 +119,14 @@ export const DEFAULT_SETTINGS: Settings = {
   groqKey: '',
   groqFormat: false,
   notesKeys: ['Ctrl', 'Alt', 'N'],
+  keepMeetingAudio: false,
   dock: 'right'
 }
 
 // ---- meeting notes (Notetaker)
-export interface MeetingLine { t: number; text: string } // t = ms since the meeting started
-export interface ActionItem { text: string; owner?: string; due?: string }
+export interface MeetingLine { t: number; text: string; speaker?: 'me' | 'them'; peak?: number } // peak = loudest sample of the chunk; speaker is missing for mic-only (mixed) audio and in old notes; t = ms since the meeting started; speaker missing in old notes
+export interface ActionItem { text: string; owner?: string; due?: string; done?: boolean }
+export interface MeetingTopic { title: string; from: number; to: number; points: string[] } // from/to = ms since the meeting started
 export interface NotesSummary { summary: string[]; actions: ActionItem[]; decisions: string[]; questions: string[]; terms: string[] }
 export interface Meeting {
   id: string
@@ -132,5 +135,12 @@ export interface Meeting {
   startedAt: number
   endedAt: number // 0 while recording
   transcript: MeetingLine[]
-  summary: NotesSummary | null
+  summary: NotesSummary | null // summary.actions holds the action items (owner, done)
+  // all below are missing in notes saved by older versions: read them with ?? defaults
+  topics?: MeetingTopic[]
+  speakers?: Record<string, string> // AI's guess, e.g. { S1: 'Mohib' }: only names the transcript made clear
+  remoteSpeakers?: number // how many different people the AI heard on the call audio
+  aiFailed?: boolean // AI notes were wanted but the call failed: the offline notes are shown
+  backlogSec?: number // seconds of audio still waiting for whisper (live notes only)
+  audioPath?: string
 }

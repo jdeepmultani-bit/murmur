@@ -172,18 +172,20 @@ export function chime(up: boolean): void {
   setTimeout(() => void ctx.close(), 300)
 }
 
-/** Meeting notes capture: mic + system audio mixed to 16 kHz mono, cut into 20-30 s WAV chunks at quiet moments. Audio is never stored. */
+type Who = 'me' | 'them' | 'mix' // mix = the only stream (mic alone): nobody can tell who spoke
+
+/** Meeting notes capture: the mic and the system audio ("them") are chunked separately into 8-13 s WAV pieces cut at quiet moments, so every line knows who spoke.
+ *  Optionally the mix is also compressed (opus, 24 kbit/s) and handed out in pieces for the app folder; nothing big stays in memory. */
 export class NotesRecorder {
   private streams: MediaStream[] = []
   private ctx: AudioContext | null = null
-  private node: ScriptProcessorNode | null = null
-  private buf: Float32Array = new Float32Array(0)
-  private emitted = 0 // samples already sent
-  private n = 0
+  private nodes: ScriptProcessorNode[] = []
+  private flushers: ((final: boolean) => void)[] = []
+  private rec: MediaRecorder | null = null
   private gen = 0
 
   /** Resolves true when system audio is captured too, false for mic only. Throws Superseded if stop() came first. */
-  async start(deviceId: string, onChunk: (wav: Uint8Array, offsetMs: number, peak: number, final: boolean) => void): Promise<boolean> {
+  async start(deviceId: string, onChunk: (who: Who, wav: Uint8Array, offsetMs: number, peak: number, final: boolean) => void, onAudio?: (bytes: Uint8Array) => void): Promise<boolean> {
     const g = ++this.gen
     const got: MediaStream[] = []
     const check = () => {
@@ -202,57 +204,77 @@ export class NotesRecorder {
     this.streams = got
     const ctx = (this.ctx = new AudioContext({ sampleRate: 16000 }))
     const mix = ctx.createGain()
-    this.streams.forEach((s) => ctx.createMediaStreamSource(s).connect(mix))
-    // shortcut: ScriptProcessor again (see Recorder); swap to AudioWorklet if Chromium removes it
-    const node = (this.node = ctx.createScriptProcessor(4096, 1, 1))
-    const mute = ctx.createGain()
-    mute.gain.value = 0
-    mix.connect(node)
-    node.connect(mute).connect(ctx.destination)
-    this.buf = new Float32Array(0)
-    this.emitted = 0
-    this.n = 0
-    const send = (end: number, final: boolean) => {
-      const part = this.buf.subarray(0, end)
-      let peak = 0
-      for (let i = 0; i < part.length; i += 16) peak = Math.max(peak, Math.abs(part[i]))
-      const offset = (this.emitted / 16000) * 1000
-      onChunk(encodeWav([part]), offset, peak, final)
-      this.emitted += end
-      this.buf = this.buf.slice(end)
+    mix.gain.value = 0.7
+    this.flushers = this.streams.map((s, i) => {
+      const src = ctx.createMediaStreamSource(s)
+      src.connect(mix)
+      return this.track(ctx, src, this.streams.length === 1 ? 'mix' : i ? 'them' : 'me', onChunk)
+    })
+    if (onAudio && typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+      const dest = ctx.createMediaStreamDestination()
+      mix.connect(dest)
+      const rec = (this.rec = new MediaRecorder(dest.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 24000 }))
+      rec.ondataavailable = (e) => e.data.size > 0 && void e.data.arrayBuffer().then((b) => onAudio(new Uint8Array(b)))
+      rec.start(5000)
     }
-    node.onaudioprocess = (e) => {
-      const x = e.inputBuffer.getChannelData(0)
-      const next = new Float32Array(this.buf.length + x.length)
-      next.set(this.buf)
-      next.set(x, this.buf.length)
-      this.buf = next
-      if (++this.n % 4 === 0) {
-        const cut = silenceCut(this.buf, 16000, 8, 13)
-        if (cut > 0) send(cut, false)
-      }
-    }
-    this.flush = () => send(this.buf.length, true)
     return got.length > 1
   }
 
-  private flush: () => void = () => {}
+  /** One track: its own buffer, cut with the same quiet-moment rule. Returns the flush that sends what is left. */
+  private track(ctx: AudioContext, src: MediaStreamAudioSourceNode, who: Who, onChunk: (who: Who, wav: Uint8Array, offsetMs: number, peak: number, final: boolean) => void): (final: boolean) => void {
+    let buf = new Float32Array(0)
+    let emitted = 0 // samples already sent
+    let n = 0
+    // shortcut: ScriptProcessor again (see Recorder); swap to AudioWorklet if Chromium removes it
+    const node = ctx.createScriptProcessor(4096, 1, 1)
+    const mute = ctx.createGain()
+    mute.gain.value = 0
+    src.connect(node)
+    node.connect(mute).connect(ctx.destination)
+    this.nodes.push(node)
+    const send = (end: number, final: boolean) => {
+      const part = buf.subarray(0, end)
+      let peak = 0
+      for (let i = 0; i < part.length; i += 16) peak = Math.max(peak, Math.abs(part[i]))
+      onChunk(who, encodeWav([part]), (emitted / 16000) * 1000, peak, final)
+      emitted += end
+      buf = buf.slice(end)
+    }
+    node.onaudioprocess = (e) => {
+      const x = e.inputBuffer.getChannelData(0)
+      const next = new Float32Array(buf.length + x.length)
+      next.set(buf)
+      next.set(x, buf.length)
+      buf = next
+      if (++n % 4 === 0) {
+        const cut = silenceCut(buf, 16000, 8, 13)
+        if (cut > 0) send(cut, false)
+      }
+    }
+    return (final) => send(buf.length, final)
+  }
 
-  /** Sends whatever is left as the final chunk, then releases mic and system audio. */
+  /** Sends what is left of each track (only the last is flagged final, so main closes once), then releases mic and system audio. */
   stop(): void {
     this.gen++
-    if (this.node) this.node.onaudioprocess = null
-    this.flush()
+    this.nodes.forEach((n) => (n.onaudioprocess = null))
+    // sends are ordered: the mic's tail goes first, the call audio's tail last and final
+    const f = this.flushers
+    f.forEach((fl, i) => fl(i === f.length - 1))
     this.release()
   }
 
   private release(): void {
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()))
-    void this.ctx?.close()
+    const ctx = this.ctx
+    const rec = this.rec
+    // the recorder's last piece arrives after stop(): close the context only once it is out
+    if (rec && rec.state !== 'inactive') (rec.onstop = () => void ctx?.close(), rec.stop())
+    else void ctx?.close()
     this.streams = []
     this.ctx = null
-    this.node = null
-    this.buf = new Float32Array(0)
-    this.flush = () => {}
+    this.rec = null
+    this.nodes = []
+    this.flushers = []
   }
 }

@@ -1,6 +1,8 @@
 // Optional Groq cloud support (off unless the user adds their own key): transcription fallback and layout tidy-up.
 // Called from the main process only. Audio goes to Groq only in the Groq engine modes; formatting sends text only.
 import { cleanSubject } from '../shared/layout'
+import { bestLines, compactTranscript, mergeAll, parseAiNotes, type AiNotes } from '../shared/notes'
+import type { MeetingLine } from '../shared/types'
 const API = 'https://api.groq.com/openai/v1'
 
 export type GroqFail = 'auth' | 'rate' | 'server' | 'network' | 'timeout'
@@ -75,40 +77,6 @@ function emailSpacing(t: string): string {
 
 let cleanPausedUntil = 0
 
-const NOTES_PROMPT = `You write short meeting notes from a transcript. Reply with JSON only: {"summary": string[], "actions": string[], "decisions": string[], "questions": string[]}.
-- summary: 3 to 5 bullets, each under 18 words, plain language, what was discussed or concluded.
-- actions: at most 5 short imperative tasks (under 12 words), only things someone clearly committed to do. Empty if none.
-- decisions: only real decisions made, under 15 words each. Empty if none.
-- questions: only questions left unanswered, under 15 words each. Empty if none.
-Use only facts in the transcript. Do not invent names, dates or tasks.`
-
-/** Short structured notes from Groq (text only), or null on any failure so the offline notes stay. */
-export async function groqNotes(transcript: string, key: string): Promise<{ summary: string[]; actions: string[]; decisions: string[]; questions: string[] } | null> {
-  const words = transcript.split(/\s+/)
-  if (words.length < 40) return null
-  try {
-    const r = await fetch(`${API}/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: CLEAN_MODELS[cleanModel] ?? CLEAN_MODELS[0],
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        max_tokens: 700,
-        messages: [{ role: 'system', content: NOTES_PROMPT }, { role: 'user', content: words.slice(0, 7000).join(' ') }]
-      }),
-      signal: AbortSignal.timeout(25_000)
-    })
-    if (!r.ok) return null
-    const j = JSON.parse(String(((await r.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? '{}')) as Record<string, unknown>
-    const list = (v: unknown, n: number): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()).slice(0, n) : [])
-    const out = { summary: list(j.summary, 5), actions: list(j.actions, 5), decisions: list(j.decisions, 4), questions: list(j.questions, 4) }
-    return out.summary.length ? out : null
-  } catch {
-    return null
-  }
-}
-
 /** Opens the TLS connection while whisper is still transcribing, so the cleanup request reuses it (saves the handshake). */
 export function warmGroq(): void {
   fetch('https://api.groq.com', { method: 'HEAD', signal: AbortSignal.timeout(3000) }).catch(() => {})
@@ -148,30 +116,71 @@ export async function groqClean(raw: string, ctx: { category: string; style: str
   }
 }
 
-/** A plain 3-6 word subject for an email body, or null (no key, slow, refused, empty): the caller then uses the rule fallback. */
-export async function groqSubject(body: string, key: string): Promise<string | null> {
-  if (Date.now() < cleanPausedUntil) return null
+// ---- meeting notes and Ask (text only; one call each)
+const NOTES_PROMPT = `Meeting transcript, one utterance per line: "mm:ss M|T|S text". M = me (mic), T = other people on the call, S = speaker unknown (mixed audio). Reply with JSON only: {"title":str,"summary":str[<=5],"topics":[{"title":str,"from":"mm:ss","to":"mm:ss","points":str[]}],"actions":[{"text":str,"owner":str}],"speakers":{"S1":"name"},"remote":n}
+Rules: actions only for concrete commitments or requests with a clear owner; ignore small talk; owner is "Me" only for M lines, else the speaker's name/label. remote = how many different people spoke in T. Name someone in speakers only if addressed by name or self-introduced, else "Speaker 1". Never invent facts.`
+const ASK_PROMPT = `Answer the question about a meeting using only the notes and transcript lines given (M = me, T = others, S = unknown). Be brief. If the answer is not there, say it was not discussed.`
+
+/** One chat call; the reply text, or null on any failure. Same model list and reasoning settings as the cleanup. */
+async function chat(key: string, system: string, user: string, maxTokens: number, json: boolean, ms: number): Promise<string | null> {
+  const model = CLEAN_MODELS[cleanModel] ?? CLEAN_MODELS[0]
   try {
-    const model = CLEAN_MODELS[cleanModel] ?? CLEAN_MODELS[0]
     const r = await fetch(`${API}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_tokens: 16,
-        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : model.startsWith('qwen/') ? { reasoning_effort: 'none' } : {}),
-        messages: [
-          { role: 'system', content: 'Write a plain 3-6 word email subject for this message, no salesy words, no quotes, no emoji, sentence case.' },
-          { role: 'user', content: body.slice(0, 2000) }
-        ]
+        ...(json ? { response_format: { type: 'json_object' } } : {}),
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : model.startsWith('qwen/') ? { reasoning_effort: 'none' } : {}), // thinking tokens would eat max_tokens
+        max_tokens: maxTokens,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }]
       }),
-      signal: AbortSignal.timeout(1500)
+      signal: AbortSignal.timeout(ms)
     })
+    if (r.status === 404 && cleanModel < CLEAN_MODELS.length - 1) return (cleanModel++, chat(key, system, user, maxTokens, json, ms)) // model retired: try the next
     if (!r.ok) return null
-    const out = String(((await r.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? '')
-    return cleanSubject(out.split('\n')[0].replace(/^subject:\s*/i, '').replace(/\p{Extended_Pictographic}/gu, '')) || null
+    return String(((await r.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? '')
   } catch {
     return null
   }
+}
+
+const words = (t: string) => (t.match(/\S+/g) ?? []).length
+
+/** Title, summary, topics, actions and speaker names from Groq, or null on any failure so the offline notes stay. Over ~6000 words: pieces run one after another and merged here. */
+export async function groqNotes(compact: string, key: string): Promise<AiNotes | null> { // compact = compactTranscript(lines)
+  const n = words(compact)
+  if (n < 40) return null
+  // 1800 tokens: the JSON must not be cut off, and thinking tokens count too
+  const one = async (t: string) => parseAiNotes((await chat(key, NOTES_PROMPT, t, 1800, true, 60_000)) ?? '')
+  if (n <= 6000) return one(compact)
+  // long meetings: pieces of about 5000 words, one after another (rate limits); more than 6 pieces: 6 evenly spread ones
+  const rows = compact.split('\n')
+  const pieces: string[] = []
+  for (let cur: string[] = [], w = 0, i = 0; i < rows.length; i++) {
+    cur.push(rows[i])
+    w += words(rows[i])
+    if (w >= 5000 || i === rows.length - 1) (pieces.push(cur.join('\n')), (cur = []), (w = 0))
+  }
+  const use = pieces.length > 6 ? Array.from({ length: 6 }, (_, k) => pieces[Math.floor((k * pieces.length) / 6)]) : pieces
+  const parts: AiNotes[] = []
+  for (const p of use) {
+    const r = await one(p)
+    if (r) parts.push(r)
+  }
+  return parts.length ? mergeAll(parts) : null
+}
+
+/** Short answer from the stored summary and the 12 best-matching lines only, or null if Groq failed. */
+export async function groqAsk(summary: string[], lines: MeetingLine[], question: string, key: string): Promise<string | null> {
+  const user = `Notes:\n${summary.map((s) => `- ${s}`).join('\n')}\n\nLines:\n${compactTranscript(bestLines(lines, question, 12))}\n\nQuestion: ${question}`
+  return (await chat(key, ASK_PROMPT, user, 220, false, 20_000))?.replace(/<think>[\s\S]*?<\/think>/g, '').trim() || null
+}
+
+/** A plain 3-6 word subject for an email body, or null (no key, slow, refused, empty): the caller then uses the rule fallback. */
+export async function groqSubject(body: string, key: string): Promise<string | null> {
+  if (Date.now() < cleanPausedUntil) return null
+  const out = await chat(key, 'Write a plain 3-6 word email subject for this message, no salesy words, no quotes, no emoji, sentence case.', body.slice(0, 2000), 16, false, 1500)
+  return (out && cleanSubject(out.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n')[0].replace(/^subject:\s*/i, '').replace(/\p{Extended_Pictographic}/gu, ''))) || null
 }

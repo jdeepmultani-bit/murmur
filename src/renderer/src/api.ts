@@ -9,4 +9,5 @@ declare global {
   interface Window { murmur: MurmurApi }
 }
 export const api = window.murmur
+export const meetingAsk = (id: string, question: string) => api.invoke<{ ok: boolean; answer?: string; error?: string }>('notes:ask', id, question)
 export const getState = () => api.invoke<AppState>('state:get')

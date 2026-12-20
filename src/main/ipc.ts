@@ -6,7 +6,7 @@ import { type Target } from '../shared/engineSwitch'
 import { clearHistory, db, deleteHistory, saveSettings } from './store'
 import { silentWav } from './stt'
 import { applyVault, scan as scanVault } from './vault'
-import { applyMeetingSettings, notesError, onChunk, removeMeeting, saveToVault, toggleNotes } from './meetings'
+import { applyMeetingSettings, askMeeting, deleteAudio, notesError, onAudio, onChunk, readAudio, removeMeeting, saveToVault, toggleNotes } from './meetings'
 import { captureCombo } from './platform'
 import { checkUpdates, stopAuto } from './updates'
 import { engine, groqKey, machine, type Phase, pushState, S, state } from './state'
@@ -83,8 +83,12 @@ export function registerIpc(): void {
   ipcMain.handle('notes:toggle', () => toggleNotes())
   ipcMain.handle('notes:delete', (_e, id: string) => removeMeeting(id))
   ipcMain.handle('notes:save', (_e, id: string) => saveToVault(id))
+  ipcMain.handle('notes:ask', (_e, id: string, question: string) => askMeeting(id, question, groqKey()))
+  ipcMain.handle('notes:audioGet', (_e, id: string) => readAudio(id))
+  ipcMain.handle('notes:audioDelete', (_e, id: string) => deleteAudio(id))
   // audio and transcript text are only accepted from the overlay recorder, never from another page
-  ipcMain.on('notes:chunk', (e, id: string, audio: Uint8Array, offsetMs: number, peak: number, final: boolean) => fromOverlay(e) && onChunk(id, audio, offsetMs, peak, final))
+  ipcMain.on('notes:chunk', (e, id: string, who: string, audio: Uint8Array, offsetMs: number, peak: number, final: boolean) => fromOverlay(e) && onChunk(id, who, audio, offsetMs, peak, final))
+  ipcMain.on('notes:audio', (e, id: string, bytes: Uint8Array) => fromOverlay(e) && onAudio(id, bytes))
   ipcMain.on('notes:error', (e, id: string) => fromOverlay(e) && notesError(id))
   ipcMain.on('dictate:chunk', (e, id: number, audio: Uint8Array) => {
     if (!fromOverlay(e) || id !== S.sessionId || S.phase === 'idle') return

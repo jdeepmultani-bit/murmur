@@ -99,7 +99,7 @@ export function Overlay() {
             if (m.on) {
               setNotes(true)
               try {
-                const sys = await nrec.current.start(m.deviceId, (wav, off, peak, final) => api.send('notes:chunk', m.id, wav, off, peak, final))
+                const sys = await nrec.current.start(m.deviceId, (who, wav, off, peak, final) => api.send('notes:chunk', m.id, who, wav, off, peak, final), m.keepAudio ? (b) => api.send('notes:audio', m.id, b) : undefined)
                 if (!sys) (setNote('Notes on · microphone only, system audio unavailable'), later(4200, () => setNote('')))
               } catch (e) {
                 setNotes(false)

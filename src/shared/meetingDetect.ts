@@ -11,10 +11,10 @@ const RULES: { app: string; test: (w: WinInfo) => boolean }[] = [
   { app: 'Webex', test: (w) => /^(webex|ptoneclk|atmgr)\.exe$/i.test(w.exe) && /meeting|webex/i.test(w.title) }
 ]
 
-export function detectMeeting(wins: WinInfo[]): { app: string; title: string } | null {
+export function detectMeeting(wins: WinInfo[], only?: string): { app: string; title: string } | null {
   for (const w of wins) {
     if (!w.title) continue
-    for (const r of RULES) if (r.test(w)) return { app: r.app, title: w.title }
+    for (const r of RULES) if ((!only || r.app === only) && r.test(w)) return { app: r.app, title: w.title }
   }
   return null
 }
@@ -33,4 +33,16 @@ export class MeetingDebounce {
     if (this.active && this.misses >= this.stop) return ((this.active = false), 'stop')
     return null
   }
+}
+
+export const GONE_MS = 60_000 // the call window has been closed this long
+export const SILENT_MS = 10 * 60_000 // nobody spoke on either track
+export const CAP_MS = 4 * 3600_000
+/** Why a running note should stop now, or null. goneSince = since when the detected call window is missing (null: it is there, or the note was started by hand).
+ *  A missing window alone is not enough (a browser tab switch or a Zoom screen share hides it): nobody must have spoken for that long too. */
+export function autoStopReason(o: { now: number; startedAt: number; lastSpeechAt: number; goneSince: number | null }): 'cap' | 'silence' | 'app' | null {
+  if (o.now - o.startedAt >= CAP_MS) return 'cap'
+  if (o.now - o.lastSpeechAt >= SILENT_MS) return 'silence'
+  if (o.goneSince !== null && o.now - o.goneSince >= GONE_MS && o.now - o.lastSpeechAt >= GONE_MS) return 'app'
+  return null
 }
