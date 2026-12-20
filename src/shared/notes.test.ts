@@ -126,7 +126,11 @@ describe('transcript for the model', () => {
 describe('parseAiNotes', () => {
   const good = '```json\n{"title":"Budget","summary":["a","b"],"topics":[{"title":"T","from":"00:10","to":"1:00:05","points":["p"]}],"actions":[{"text":"Send forecast","owner":"Me"},{"text":""}],"speakers":{"S1":"Mohib"}}\n```'
   it('parses fenced JSON and converts times', () => {
-    expect(parseAiNotes(good)).toEqual({ title: 'Budget', summary: ['a', 'b'], topics: [{ title: 'T', from: 10000, to: 3605000, points: ['p'] }], actions: [{ text: 'Send forecast', owner: 'Me', done: false }], speakers: { S1: 'Mohib' }, remote: 0 })
+    expect(parseAiNotes(good)).toEqual({ title: 'Budget', summary: ['a', 'b'], topics: [{ title: 'T', from: 10000, to: 3605000, points: ['p'] }], actions: [{ text: 'Send forecast', owner: 'Me', done: false }], decisions: [], questions: [], speakers: { S1: 'Mohib' }, remote: 0 })
+  })
+  it('reads decisions and open questions, dropping non-strings', () => {
+    const x = parseAiNotes('{"summary":["a"],"decisions":["Launch Friday",3,""],"questions":["Who owns the list?"]}')!
+    expect([x.decisions, x.questions]).toEqual([['Launch Friday'], ['Who owns the list?']])
   })
   it('rejects bad output', () => {
     for (const bad of ['', 'sorry', '{"summary": ', '{"summary":[]}', '[1]', '{"summary":"x"}']) expect(parseAiNotes(bad)).toBeNull()

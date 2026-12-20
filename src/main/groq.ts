@@ -110,8 +110,8 @@ export async function groqClean(raw: string, ctx: { category: string; style: str
 }
 
 // ---- meeting notes and Ask (text only; one call each)
-const NOTES_PROMPT = `Meeting transcript, one utterance per line: "mm:ss M|T|S text". M = me (mic), T = other people on the call, S = speaker unknown (mixed audio). Reply with JSON only: {"title":str,"summary":str[<=5],"topics":[{"title":str,"from":"mm:ss","to":"mm:ss","points":str[]}],"actions":[{"text":str,"owner":str}],"speakers":{"S1":"name"},"remote":n}
-Rules: actions only for concrete commitments or requests with a clear owner; ignore small talk; owner is "Me" only for M lines, else the speaker's name/label. remote = how many different people spoke in T. Name someone in speakers only if addressed by name or self-introduced, else "Speaker 1". Never invent facts.`
+const NOTES_PROMPT = `Meeting transcript, one utterance per line: "mm:ss M|T|S text". M = me (mic), T = other people on the call, S = speaker unknown (mixed audio). Reply with JSON only: {"title":str,"summary":str[<=5],"topics":[{"title":str,"from":"mm:ss","to":"mm:ss","points":str[]}],"actions":[{"text":str,"owner":str}],"decisions":str[<=4],"questions":str[<=4],"speakers":{"S1":"name"},"remote":n}
+Rules: actions only for concrete commitments or requests with a clear owner; ignore small talk; owner is "Me" only for M lines, else the speaker's name/label. decisions = things clearly agreed; questions = real questions left unanswered; [] if none. remote = how many different people spoke in T. Name someone in speakers only if addressed by name or self-introduced, else "Speaker 1". Never invent facts.`
 const ASK_PROMPT = `Answer the question about a meeting using only the notes and transcript lines given (M = me, T = others, S = unknown). Be brief. If the answer is not there, say it was not discussed.`
 
 /** One chat call; the reply text, or null on any failure. Same model list and reasoning settings as the cleanup. */

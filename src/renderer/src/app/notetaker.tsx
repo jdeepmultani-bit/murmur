@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { comboLabel } from '../../../shared/hotkeyMachine'
 import { notesMarkdown, speakerLabel, stamp, summarise } from '../../../shared/notes'
 import type { AppState, Meeting, NotesSummary } from '../../../shared/types'
@@ -24,37 +24,98 @@ function Elapsed({ start }: { start: number }) {
 }
 
 const Chevron = () => (
-  <svg className="nxChev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg className="nxChev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m6 9 6 6 6-6" />
   </svg>
 )
+
+// card icons (outline, same stroke as the shell's Icon set)
+const CHIP: Record<string, string> = {
+  spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  list: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
+  flag: 'M4 22V4M4 4h13l-2.5 4.5L17 13H4',
+  help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  todo: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
+  chat: 'M21 12a8 8 0 0 1-11.6 7.2L4 21l1.8-5.4A8 8 0 1 1 21 12z',
+  text: 'M4 6h16M4 10h16M4 14h10M4 18h7'
+}
+
+/** One boxed section: tinted icon chip, title, optional muted line, then its content. */
+function Card({ icon, title, sub, children, className = '' }: { icon: string; title: string; sub?: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <section className={`nxCard ${className}`}>
+      <header className="nxCardHead">
+        <span className="nxChip" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d={CHIP[icon]} />
+          </svg>
+        </span>
+        <div>
+          <h4>{title}</h4>
+          {sub && <p className="nxSub">{sub}</p>}
+        </div>
+      </header>
+      {children}
+    </section>
+  )
+}
 
 function hl(text: string, q: string) {
   if (!q) return text
   return text.split(new RegExp(`(${esc(q)})`, 'ig')).map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))
 }
 
-function NotesTab({ m, sm }: { m: Meeting; sm: NotesSummary }) {
+/** 'busy' while Groq writes, or why the last try failed. */
+type Regen = { state?: string; run: () => void; aiOn: boolean }
+
+/** Shown above notes that were not written by the AI: what they are, and the way to better ones. */
+function OfflineBar({ m, regen }: { m: Meeting; regen: Regen }) {
+  const busy = regen.state === 'busy'
+  return (
+    <section className="nxCard nxOffline" aria-live="polite">
+      <div className="nxOffTop">
+        <div>
+          <span className="nxTag">Quick notes (offline)</span>
+          <p className="nxSub">{busy ? 'Writing notes…' : m.aiFailed ? 'AI notes could not be written when this meeting ended.' : 'Picked from the transcript without AI, so some lines may be off.'}</p>
+        </div>
+        {regen.aiOn && !busy && (
+          <button className="nxBtn primary" onClick={regen.run}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+              <path d={CHIP.spark} />
+            </svg>
+            Create AI notes
+          </button>
+        )}
+      </div>
+      {busy && <div className="nxShimmer" role="progressbar" aria-label="Writing notes" />}
+      {!busy && regen.state && <p className="nxSub nxWhy" role="status">{regen.state}</p>}
+      {!regen.aiOn && !busy && <p className="nxSub nxWhy">Add a Groq key and turn on AI cleanup in Settings to create AI notes.</p>}
+    </section>
+  )
+}
+
+const Bullets = ({ items }: { items: string[] }) => (
+  <ul className="nxBullets">
+    {items.map((t, i) => (
+      <li key={i}>{t}</li>
+    ))}
+  </ul>
+)
+
+function NotesTab({ m, sm, regen }: { m: Meeting; sm: NotesSummary; regen: Regen }) {
+  const ai = Array.isArray(m.topics)
   const topics = m.topics ?? []
   const people = Object.values(m.speakers ?? {})
-  const lists: [string, string[]][] = [['Decisions', sm.decisions], ['Open questions', sm.questions]]
   return (
     <>
-      {m.aiFailed && <p className="nxHint">AI notes unavailable, showing offline notes.</p>}
-      <h4>{topics.length && !m.aiFailed ? m.title : 'Summary'}</h4>
-      {sm.summary.length ? (
-        <ul className="nxSummary">
-          {sm.summary.map((t, i) => (
-            <li key={i}>{t}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="nxMuted nxGap">Too little was said to summarise.</p>
-      )}
+      {!ai && <OfflineBar m={m} regen={regen} />}
+      <Card icon="spark" title="Summary" sub={ai ? 'Written by AI from the transcript.' : 'Sentences picked from the transcript.'}>
+        {sm.summary.length ? <Bullets items={sm.summary} /> : <p className="nxMuted">Too little was said to summarise.</p>}
+      </Card>
       {topics.length > 0 && (
-        <>
-          <h4>Topics</h4>
-          <div>
+        <Card icon="list" title="Topics" sub={`${topics.length} ${topics.length === 1 ? 'topic' : 'topics'}, in the order they came up.`}>
+          <div className="nxRows">
             {topics.map((t, i) => (
               <details key={i} className="nxTopic" open={i === 0}>
                 <summary>
@@ -74,35 +135,29 @@ function NotesTab({ m, sm }: { m: Meeting; sm: NotesSummary }) {
               </details>
             ))}
           </div>
-        </>
+        </Card>
+      )}
+      {sm.decisions.length > 0 && (
+        <Card icon="flag" title="Decisions">
+          <Bullets items={sm.decisions} />
+        </Card>
+      )}
+      {sm.questions.length > 0 && (
+        <Card icon="help" title="Open questions">
+          <Bullets items={sm.questions} />
+        </Card>
       )}
       {people.length > 0 && (
-        <>
-          <h4 className="nxAfter">Participants</h4>
-          <p className="nxPeople">{people.join(', ')}</p>
-        </>
-      )}
-      {sm.terms.length > 0 && (
-        <>
-          <h4 className="nxAfter">Key terms</h4>
-          <ul className="nxTerms">
-            {sm.terms.map((t) => (
-              <li key={t}>{t}</li>
+        <Card icon="users" title="Participants" sub="Names the transcript made clear.">
+          <ul className="nxPeople">
+            {people.map((p, i) => (
+              <li key={i}>
+                <span className="nxAvatar" aria-hidden="true">{p[0]}</span>
+                {p}
+              </li>
             ))}
           </ul>
-        </>
-      )}
-      {lists.map(([title, items]) =>
-        items.length ? (
-          <div key={title}>
-            <h4 className="nxAfter">{title}</h4>
-            <ul className="nxSummary">
-              {items.map((t, i) => (
-                <li key={i}>{t}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null
+        </Card>
       )}
     </>
   )
@@ -120,62 +175,75 @@ function TranscriptTab({ m, live, seek }: { m: Meeting; live: boolean; seek?: (m
     setTimeout(() => setCopied(false), 1200)
   }
   return (
-    <>
+    <Card icon="text" title="Transcript" sub={live ? 'Live: new lines appear as they are transcribed.' : `${m.transcript.length} ${m.transcript.length === 1 ? 'line' : 'lines'}${seek ? '. Click a time to play from there.' : '.'}`}>
       <div className="nxTxTop">
         <div className="nxSearch">
           <Icon name="search" size={14} />
           <input className="nxInput" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search transcript" aria-label="Search transcript" />
         </div>
         <button className="nxBtn" onClick={copy} disabled={!m.transcript.length}>
-          {copied ? 'Copied' : 'Copy transcript'}
+          <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      {lines.map((l, i) => {
-        const who = speakerLabel(m, l)
-        return (
-          <div className="nxLine" key={i}>
-            <header>
-              {who && (
-                <>
-                  <span className={`nxAvatar ${l.speaker === 'me' ? '' : 'other'}`} aria-hidden="true">
-                    {who[0]}
+      <div className="nxRows">
+        {lines.map((l, i) => {
+          const who = speakerLabel(m, l)
+          return (
+            <div className="nxLine" key={i}>
+              <header>
+                {who && (
+                  <span className={`nxWho ${l.speaker === 'me' ? '' : 'other'}`}>
+                    <span className="nxAvatar" aria-hidden="true">{who[0]}</span>
+                    {who}
                   </span>
-                  <strong>{who}</strong>
-                </>
-              )}
-              {seek && !live ? (
-                <button className="nxStamp" title="Play from here" onClick={() => seek(l.t)}>
-                  {stamp(l.t)}
-                </button>
-              ) : (
-                <time className="nxStamp">{stamp(l.t)}</time>
-              )}
-            </header>
-            <p>{hl(l.text, needle)}</p>
-          </div>
-        )
-      })}
+                )}
+                {seek && !live ? (
+                  <button className="nxStamp" title="Play from here" onClick={() => seek(l.t)}>
+                    {stamp(l.t)}
+                  </button>
+                ) : (
+                  <time className="nxStamp">{stamp(l.t)}</time>
+                )}
+              </header>
+              <p>{hl(l.text, needle)}</p>
+            </div>
+          )
+        })}
+      </div>
       {!lines.length && <p className="nxMuted">{needle ? 'No matching transcript lines.' : live ? 'Listening… the first lines appear after about 20 seconds of speech.' : 'No speech was transcribed.'}</p>}
-    </>
+    </Card>
   )
 }
 
-function ActionsTab({ m, sm }: { m: Meeting; sm: NotesSummary }) {
+function ActionsTab({ m, sm, regen }: { m: Meeting; sm: NotesSummary; regen: Regen }) {
   const acts = sm.actions
+  const done = acts.filter((a) => a.done).length
   return (
     <>
-      <h4>Next steps</h4>
-      {acts.length ? (
-        acts.map((a, i) => (
-          <label className="nxCheck" key={i}>
-            <input type="checkbox" checked={!!a.done} onChange={(e) => void api.invoke('notes:actionDone', m.id, i, a.text, e.target.checked)} />
-            <span>{a.text}</span>
-            <small>{[a.owner, a.due].filter(Boolean).join(' · ')}</small>
-          </label>
-        ))
-      ) : (
-        <p className="nxMuted">No action items heard.</p>
-      )}
+      {!Array.isArray(m.topics) && <OfflineBar m={m} regen={regen} />}
+      <Card icon="todo" title="Action items" sub={acts.length ? `${done} of ${acts.length} done` : undefined}>
+        {acts.length ? (
+          <div className="nxRows">
+            {acts.map((a, i) => (
+              <label className="nxCheck" key={i}>
+                <span className="nxBox">
+                  <input type="checkbox" checked={!!a.done} onChange={(e) => void api.invoke('notes:actionDone', m.id, i, a.text, e.target.checked)} />
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path pathLength={1} d="M6 12.5l4 4 8-9" />
+                  </svg>
+                </span>
+                <span className="nxTask">
+                  {a.text}
+                  {a.due && <small> · {a.due}</small>}
+                </span>
+                {a.owner && <span className="nxPill">{a.owner}</span>}
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="nxMuted">No action items heard.</p>
+        )}
+      </Card>
     </>
   )
 }
@@ -195,31 +263,28 @@ function AskTab({ m, aiOn }: { m: Meeting; aiOn: boolean }) {
   }
   return (
     <>
-      <h4>Ask about this meeting</h4>
-      {!aiOn && <p className="nxHint">Add a Groq key and turn on AI cleanup in Settings to ask questions about your notes.</p>}
+      <Card icon="chat" title="Ask AI" sub={aiOn ? 'Answers come only from this meeting.' : 'Add a Groq key and turn on AI cleanup in Settings to ask questions about your notes.'}>
+        <form className="nxAsk" onSubmit={(e) => (e.preventDefault(), void ask())}>
+          <input className="nxInput" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} placeholder="What did we decide about…?" aria-label="Question about the meeting" disabled={!aiOn} />
+          <button className="nxBtn primary" type="submit" disabled={!aiOn || busy || !q.trim()}>
+            Ask
+          </button>
+        </form>
+      </Card>
       <div className="nxChat" role="log" aria-label="Meeting chat">
         {log.map((x, i) => (
-          <div key={i}>
-            <p className="question">
-              <strong>You</strong>
-              <br />
-              {x.q}
-            </p>
-            <p className={x.err ? 'err' : ''}>
-              <strong>Murmur</strong>
-              <br />
-              {x.a}
-            </p>
-          </div>
+          <section className="nxCard nxAnswer" key={i}>
+            <p className="nxQ">{x.q}</p>
+            <p className={x.err ? 'nxMuted' : ''}>{x.a}</p>
+          </section>
         ))}
-        {busy && <p className="nxMuted">Asking…</p>}
+        {busy && (
+          <section className="nxCard nxAnswer">
+            <p className="nxSub">Asking…</p>
+            <div className="nxShimmer" />
+          </section>
+        )}
       </div>
-      <form className="nxAsk" onSubmit={(e) => (e.preventDefault(), void ask())}>
-        <input className="nxInput" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} placeholder="What did we decide about…?" aria-label="Question about the meeting" disabled={!aiOn} />
-        <button className="nxBtn primary" type="submit" disabled={!aiOn || busy || !q.trim()}>
-          Ask
-        </button>
-      </form>
     </>
   )
 }
@@ -344,13 +409,36 @@ function AudioBar({ m, ctl, onMissing }: { m: Meeting; ctl: AudioCtl; onMissing:
 
 type Tab = 'notes' | 'transcript' | 'actions' | 'ask'
 
-function Detail({ m, live, vaultOk, aiOn }: { m: Meeting; live: boolean; vaultOk: boolean; aiOn: boolean }) {
+/** Position of the selected child (tab pill, list highlight) as CSS variables, so one element can glide between them. Re-measured each render and on resize. */
+function useGlide(box: RefObject<HTMLElement | null>, sel: string, axis: 'x' | 'y') {
+  const [g, setG] = useState({ a: 0, b: 0, n: 0 })
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const on = () => bump((x) => x + 1)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  useLayoutEffect(() => {
+    const c = box.current
+    const r = c?.querySelector<HTMLElement>(sel)?.getBoundingClientRect()
+    const o = c?.getBoundingClientRect()
+    const a = r && o && c ? Math.round(axis === 'x' ? r.left - o.left + c.scrollLeft : r.top - o.top + c.scrollTop) : 0
+    const b = r ? Math.round(axis === 'x' ? r.width : r.height) : 0
+    if (a !== g.a || b !== g.b) setG({ a, b, n: g.n + 1 })
+  })
+  // the first placement jumps, later ones glide
+  return { style: { '--ga': `${g.a}px`, '--gb': `${g.b}px` } as CSSProperties, cls: `nxGlide${g.b ? ' shown' : ''}${g.n > 1 ? ' on' : ''}` }
+}
+
+function Detail({ m, live, vaultOk, aiOn, regen }: { m: Meeting; live: boolean; vaultOk: boolean; aiOn: boolean; regen: Regen }) {
   const [tab, setTab] = useState<Tab>('notes')
   const [msg, setMsg] = useState('')
   const [copied, setCopied] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
   const ctl: AudioCtl = useRef<AudioCtl['current']>(null)
   const [noAudio, setNoAudio] = useState(false)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const pill = useGlide(tabsRef, '[aria-selected="true"]', 'x')
   useEffect(() => (setMsg(''), setConfirmDel(false), setNoAudio(false), setTab('notes')), [m.id])
   const sm = useMemo(() => m.summary ?? summarise(m.transcript), [m])
   const save = async () => {
@@ -364,28 +452,31 @@ function Detail({ m, live, vaultOk, aiOn }: { m: Meeting; live: boolean; vaultOk
     <article className="nxDetail">
       <header className="nxHead">
         <div className="nxTitle">
-          <h3>{m.title}</h3>
+          <div>
+            <h3>{m.title}</h3>
+            <p className="nxMeta">
+              {m.app} · {dayShort(m.startedAt)} · {clock(m.startedAt)}
+              {live ? ' · recording' : mins(m) ? ` · ${mins(m)} min` : ''}
+            </p>
+          </div>
           {!live && (
             <div className="nxTools">
-              <button className="nxBtn small" onClick={() => (void api.invoke('clipboard:copy', notesMarkdown(m)), setCopied(true), setTimeout(() => setCopied(false), 1200))}>
-                <Icon name={copied ? 'check' : 'copy'} size={13} /> {copied ? 'Copied' : 'Copy Markdown'}
+              <button className="nxBtn quiet" onClick={() => (void api.invoke('clipboard:copy', notesMarkdown(m)), setCopied(true), setTimeout(() => setCopied(false), 1200))}>
+                <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'Copied' : 'Copy Markdown'}
               </button>
-              <button className="nxBtn small" disabled={!vaultOk} title={vaultOk ? 'Writes into the Meetings folder of your vault' : 'Set an Obsidian vault in Dictionary first'} onClick={() => void save()}>
-                <Icon name="book" size={13} /> Save to Obsidian
+              <button className="nxBtn quiet" disabled={!vaultOk} title={vaultOk ? 'Writes into the Meetings folder of your vault' : 'Set an Obsidian vault in Dictionary first'} onClick={() => void save()}>
+                <Icon name="book" size={14} /> Save to Obsidian
               </button>
-              <button className={`nxBtn small ${confirmDel ? 'danger' : ''}`} onClick={() => (confirmDel ? void api.invoke('notes:delete', m.id) : setConfirmDel(true))}>
-                <Icon name="trash" size={13} /> {confirmDel ? 'Really delete?' : 'Delete'}
+              <button className={`nxBtn quiet ${confirmDel ? 'danger' : ''}`} onClick={() => (confirmDel ? void api.invoke('notes:delete', m.id) : setConfirmDel(true))}>
+                <Icon name="trash" size={14} /> {confirmDel ? 'Really delete?' : 'Delete'}
               </button>
             </div>
           )}
         </div>
-        <p className="nxMeta">
-          {m.app} · {dayShort(m.startedAt)} · {clock(m.startedAt)}
-          {live ? ' · recording' : mins(m) ? ` · ${mins(m)} min` : ''}
-        </p>
         {msg && <p className="nxMeta nxMsg">{msg}</p>}
         {!live && (
-          <div className="nxTabs" role="tablist" aria-label="Meeting views" onKeyDown={arrowNav}>
+          <div className="nxTabs" role="tablist" aria-label="Meeting views" onKeyDown={arrowNav} ref={tabsRef} style={pill.style}>
+            <span className={pill.cls} aria-hidden="true" />
             {tabs.map(([k, label]) => (
               <button key={k} id={`nxTab-${k}`} role="tab" aria-selected={tab === k} aria-controls="nxPanel" tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>
                 {label}
@@ -395,11 +486,14 @@ function Detail({ m, live, vaultOk, aiOn }: { m: Meeting; live: boolean; vaultOk
         )}
       </header>
       <section className="nxPane" id="nxPanel" role={live ? undefined : 'tabpanel'} aria-labelledby={live ? undefined : `nxTab-${tab}`}>
-        {live && <p className="nxHint">Notes are written when you stop. Live transcript is below.{m.backlogSec ? ` Transcribing ${m.backlogSec} s of audio still waiting…` : ''}</p>}
-        {open === 'notes' && <NotesTab m={m} sm={sm} />}
-        {open === 'transcript' && <TranscriptTab m={m} live={live} seek={m.audioPath && !noAudio ? (ms) => ctl.current?.seek(ms) : undefined} />}
-        {open === 'actions' && <ActionsTab m={m} sm={sm} />}
-        {open === 'ask' && <AskTab key={m.id} m={m} aiOn={aiOn} />}
+        {/* keyed so the cards rise in again when the meeting or tab changes, not on every state push */}
+        <div className="nxStack" key={`${m.id}-${open}`}>
+          {live && <p className="nxHint">Notes are written when you stop. Live transcript is below.{m.backlogSec ? ` Transcribing ${m.backlogSec} s of audio still waiting…` : ''}</p>}
+          {open === 'notes' && <NotesTab m={m} sm={sm} regen={regen} />}
+          {open === 'transcript' && <TranscriptTab m={m} live={live} seek={m.audioPath && !noAudio ? (ms) => ctl.current?.seek(ms) : undefined} />}
+          {open === 'actions' && <ActionsTab m={m} sm={sm} regen={regen} />}
+          {open === 'ask' && <AskTab key={m.id} m={m} aiOn={aiOn} />}
+        </div>
       </section>
       {m.audioPath && !live && <AudioBar key={m.id} m={m} ctl={ctl} onMissing={() => setNoAudio(true)} />}
     </article>
@@ -411,6 +505,7 @@ export function Notetaker({ s }: { s: AppState }) {
   const live = meetings.find((m) => !m.endedAt) ?? null
   const [q, setQ] = useState('')
   const [sel, setSel] = useState('')
+  const [regen, setRegen] = useState<Record<string, string>>({}) // meeting id -> 'busy' or the last error; kept here so it survives switching meetings
   const needle = q.trim().toLowerCase()
   const past = useMemo(() => meetings.filter((m) => m.endedAt && (!needle || (m.title + ' ' + m.transcript.map((l) => l.text).join(' ')).toLowerCase().includes(needle))), [meetings, needle])
   const groups = useMemo(() => {
@@ -420,10 +515,21 @@ export function Notetaker({ s }: { s: AppState }) {
   }, [past])
   const shown = live && (!sel || sel === live.id) ? live : meetings.find((m) => m.id === sel) ?? past[0] ?? live
   const vaultOk = !!s.settings.vaultPath
+  const aiOn = !!s.settings.groqKey && s.settings.groqFormat
+  const listRef = useRef<HTMLElement>(null)
+  const glide = useGlide(listRef, '.nxItem[aria-current="true"]', 'y')
+  const runRegen = (id: string) => {
+    setRegen((r) => ({ ...r, [id]: 'busy' }))
+    void api.invoke<{ ok: boolean; error?: string }>('notes:regen', id).then(
+      (r) => setRegen((x) => ({ ...x, [id]: r.ok ? '' : r.error ?? 'Could not write AI notes' })),
+      () => setRegen((x) => ({ ...x, [id]: 'Could not write AI notes' }))
+    )
+  }
 
   return (
     <div className="nxRoot">
-      <aside className="nxIndex">
+      <aside className="nxIndex" ref={listRef} style={glide.style}>
+        <span className={glide.cls} aria-hidden="true" />
         <h3>Meetings</h3>
         <button className={`nxBtn ${live ? 'danger' : 'primary'} nxRec`} onClick={() => void api.invoke('notes:toggle')}>
           <Icon name={live ? 'x' : 'rec'} size={14} /> {live ? <>Stop notes · <Elapsed start={live.startedAt} /></> : 'Start notes'}
@@ -457,6 +563,7 @@ export function Notetaker({ s }: { s: AppState }) {
                 <strong>{m.title}</strong>
                 <small className="nxNum">
                   {clock(m.startedAt)} · {mins(m)} min
+                  {regen[m.id] === 'busy' && ' · writing notes…'}
                 </small>
               </button>
             ))}
@@ -472,7 +579,7 @@ export function Notetaker({ s }: { s: AppState }) {
           </label>
         </div>
       </aside>
-      {shown ? <Detail m={shown} live={shown === live} vaultOk={vaultOk} aiOn={!!s.settings.groqKey && s.settings.groqFormat} /> : <p className="nxMuted nxEmpty">Pick a note to read it here.</p>}
+      {shown ? <Detail m={shown} live={shown === live} vaultOk={vaultOk} aiOn={aiOn} regen={{ state: regen[shown.id], aiOn, run: () => runRegen(shown.id) }} /> : <p className="nxMuted nxEmpty">Pick a note to read it here.</p>}
     </div>
   )
 }
