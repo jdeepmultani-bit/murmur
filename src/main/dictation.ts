@@ -1,6 +1,6 @@
 import { clipboard } from 'electron'
 import { cleanupWithStats, resolveStyle, type CleanupStats } from '../shared/cleanup'
-import { PushToTalk } from '../shared/hotkeyMachine'
+import { primesMic, PushToTalk } from '../shared/hotkeyMachine'
 import { categoryOf, hasSubjectBox, isChat } from '../shared/appCategory'
 import { cleanSubject, fallbackSubject, splitSubject } from '../shared/layout'
 import { GroqError, groqClean, groqSubject, groqTranscribe, warmGroq } from './groq'
@@ -10,7 +10,7 @@ import { joinSegments, sleep } from './stt'
 import { activeVaultTerms } from '../shared/vaultTerms'
 import { mergeSnippets } from '../shared/vaultSnippets'
 import { CLIPPED, dropPhantomThanks, levels, liftWav, SPEECH_FLOOR } from '../shared/phantom'
-import { foregroundApp, foregroundTitle, insertEmail, insertSubject, keysDown } from './platform'
+import { foregroundApp, foregroundTitle, insertEmail, insertSubject, keysDown, lastInput } from './platform'
 import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
 import { showDash, toOverlay } from './windows'
 
@@ -101,9 +101,9 @@ export const ptt = new PushToTalk(
 )
 export const releaseHold = () => (ptt.reset(), combos.endHold(), clearInterval(S.lostKeyCheck))
 
-/** First tap of a double-tap: the overlay opens the mic early so the first word is not lost (recorder.ts Mic; it skips this during notes). Not on hold combos: Ctrl+Alt also starts other shortcuts. */
+/** First tap of a double-tap: the overlay opens the mic early so the first word is not lost (recorder.ts Mic; it skips this during notes). Not on hold combos: Ctrl+Alt also starts other shortcuts. Not on CapsLock (primesMic). */
 export function prime(): void {
-  if (S.phase === 'idle') toOverlay('prime', { deviceId: db.settings.micDeviceId })
+  if (S.phase === 'idle' && primesMic(db.settings.triggerKey)) toOverlay('prime', { deviceId: db.settings.micDeviceId })
 }
 
 let tStart = 0 // hotkey time, for the onset log
@@ -212,11 +212,13 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
   return { raw, text, fx, subject, email, ms: { stt: t1 - t0, ai: Date.now() - t1 }, aiWhy }
 }
 
-/** Fills an empty subject box once the body is in. Groq sees the text only when AI formatting is on; otherwise the rule fallback is used. */
-async function autoSubject(id: number, text: string, app: string, title: string): Promise<void> {
+/** Fills an empty subject box once the body is in. Groq sees the text only when AI formatting is on; otherwise the rule fallback is used.
+ * Skipped if any key or mouse button went down after the paste: the user moved on, and Shift+Tab, Ctrl+V, Tab would type into the wrong place. */
+async function autoSubject(id: number, text: string, app: string, title: string, pastedAt: number): Promise<void> {
   const key = groqKey()
   const subject = (db.settings.groqFormat && key && (await groqSubject(text, key))) || fallbackSubject(text)
   await null // the caller's finally sets idle first
+  if (lastInput > pastedAt) return logTo('timing.log', 'auto subject skipped: input after the paste')
   if (subject && id === S.sessionId && S.phase === 'idle') await insertSubject(subject, app, title, db.settings.keepClipboard).catch(() => {})
 }
 
@@ -249,6 +251,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     const how = S.sttVia
     const tPaste = Date.now()
     await insertEmail(text.endsWith('\n') ? text : text + ' ', subject, S.targetApp, S.targetTitle, db.settings.keepClipboard)
+    const pastedAt = Date.now() // insertEmail waits after its Ctrl+V, so our own injected keys are already counted in lastInput
     S.failed = null // pasted: nothing below may leave a Retry that pastes a second copy
     const afterPaste = (e: unknown) => logTo('timing.log', `after paste: ${(e as Error).message}`) // the text is already in: log, never report a failure
     logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms${aiWhy && aiWhy !== 'ok' ? ` (${aiWhy})` : ''}, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
@@ -263,7 +266,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     else if (clippedId === id && clipNoticeDay !== day) (clipNoticeDay = day, toOverlay('note', { message: 'Your mic is too loud: lower its level in Windows Sound settings' })) // clipped audio garbles whisper; no auto gain (it ate whispers)
     else toOverlay('done')
     try { pushState() } catch (e) { afterPaste(e) }
-    if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle) // after the paste: never delays typing
+    if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle, pastedAt) // after the paste: never delays typing
   } catch (e) {
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
     logTo('timing.log', `no paste: error: ${(e as Error).message}`)

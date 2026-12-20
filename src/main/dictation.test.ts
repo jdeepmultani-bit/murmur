@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
 vi.mock('electron', () => ({ clipboard: {} }))
 vi.mock('./store', () => ({ db: h.db, addHistory: h.addHistory }))
 vi.mock('./stt', () => ({ joinSegments: (t: string) => t.trim(), sleep: h.sleep }))
-vi.mock('./platform', () => ({ insertEmail: h.insertEmail }))
+vi.mock('./platform', () => ({ insertEmail: h.insertEmail, lastInput: 0 }))
 vi.mock('../shared/cleanup', () => ({ cleanupWithStats: (t: string) => ({ text: t, stats: {} }), resolveStyle: () => 'neutral' }))
 vi.mock('./windows', () => ({ showDash: () => {}, toOverlay: h.toOverlay }))
 vi.mock('./state', () => ({ combos: {}, engine: h.engine, groqKey: () => 'k', localFirst: () => false, logTo: () => {}, machine: {}, overlayLog: () => {}, pushState: () => {}, S: h.S }))

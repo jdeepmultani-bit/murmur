@@ -14,7 +14,7 @@ export interface Settings {
   threads: number // whisper.cpp CPU threads
   settingsV: number // one-time migrations done (2 = threads default)
   british: boolean
-  rewrite: boolean // gates British spelling, soft fillers ("you know", "like") and repeated-word collapse. Off: those stay; capitals, punctuation, um/uh and spoken corrections ("scratch that") always apply
+  rewrite: boolean // adds British spelling, repeated-word collapse and the rarer comma-wrapped fillers (", sort of,", ", kind of,", ", I mean,"). Always on regardless: capitals, punctuation, um/uh, spoken corrections ("scratch that") and pure pause fillers (", like,", ", you know,", a leading "Basically,", a doubled "kind of kind of")
   styles: Record<'personal' | 'work' | 'email' | 'other', Style>
   vocabulary: string[]
   replacements: Replacement[]
@@ -132,7 +132,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keepMeetingAudio: false,
   dock: 'right',
   softwareRender: false,
-  unloadModelMin: 0
+  unloadModelMin: 10
 }
 
 // ---- meeting notes (Notetaker)

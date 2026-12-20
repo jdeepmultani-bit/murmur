@@ -44,12 +44,12 @@ export const TICK_MAX = 0.02
 export const recorderHooks = { onset: (_liveAt: number, _preMs: number, _warm: boolean) => {}, keepWarm: () => true }
 
 // ---- warm mic (pre-roll)
-// Opening the mic takes 60-200 ms (measured), so a quick "Yes please" lost its first word. The mic is therefore opened on the first tap of the
-// double-tap and kept open after a dictation, holding only the last ~320 ms (never recorded or sent unless a dictation starts), which becomes
-// the dictation's pre-roll. It is closed 3 s after a lone tap and 60 s after a dictation: Windows shows the mic-in-use icon while it is open,
-// so it must not stay open longer than a burst of back-to-back dictations needs. Cancel closes it at once.
+// Opening the mic takes 60-200 ms (measured), so a quick "Yes please" lost its first word. The mic is therefore kept open after a dictation
+// (and opened on the first tap of the double-tap, except with the CapsLock trigger: see primesMic), holding only the last ~320 ms (never
+// recorded or sent unless a dictation starts), which becomes the dictation's pre-roll. It is closed 3 s after a lone tap and 20 s after a
+// dictation: Windows shows the mic-in-use icon and Bluetooth headsets drop to call audio while it is open. Cancel closes it at once.
 const PRE_BLOCKS = 5 // 5 x 64 ms
-export const KEEP_MS = 60_000
+export const KEEP_MS = 20_000
 export const PRIME_MS = 3_000
 interface Mic { stream: MediaStream; ctx: AudioContext; src: MediaStreamAudioSourceNode; deviceId: string; ring: Float32Array[]; onBlock: ((x: Float32Array) => void) | null; timer?: ReturnType<typeof setTimeout>; until: number }
 let mic: Mic | null = null

@@ -161,6 +161,9 @@ export function captureCombo(): Promise<string[]> {
   })
 }
 
+/** Date.now() of the last key or mouse button press (includes our own injected Ctrl+V, so compare against a time taken after a paste). */
+export let lastInput = 0
+
 /** Called on every Esc press (e.g. to cancel a drag of the line). */
 export let onEscape: () => void = () => {}
 export const setOnEscape = (fn: () => void): void => {
@@ -180,6 +183,7 @@ export function startKeyHook(
   let winCombo = false // a combo with Win fired: on Win key-up send the no-op so Start does not open
   uIOhook.on('keydown', (e) => {
     if (!KEY_NAME.has(e.keycode)) return // injected or unmapped keys (e.g. our own VK 0xE8 no-op) never count as part of a combo
+    lastInput = Date.now()
     if (capture) {
       capture.held.add(nameOf(e.keycode).replace(/Right$/, ''))
       if (capture.held.size > capture.best.length) capture.best = [...capture.held]
@@ -209,6 +213,7 @@ export function startKeyHook(
     const a = machine.triggerUp(performance.now())
     if (a) on(a)
   })
+  uIOhook.on('mousedown', () => (lastInput = Date.now()))
   uIOhook.start()
 }
 
