@@ -221,36 +221,32 @@ export function Overlay() {
         onPointerCancel={() => (drag.current = null)}
         onClickCapture={(e) => swallowClick.current && ((swallowClick.current = false), e.stopPropagation())}
       >
-        {phase === 'done' ? (
-          <div className="doneOnly" aria-label="Inserted">
+        {/* one persistent shape morphs between the line, mic capsule, recording pill and done tick; every state's content stays mounted and fades by class, so nothing pops */}
+        <div
+          className={`shape ${phase === 'done' ? 'done' : active ? `pill ${phase}` : hover ? 'hover' : `line ${phase} ${paused ? 'paused' : ''} ${notes ? 'notes' : ''}`}`}
+          aria-label={phase === 'done' ? 'Inserted' : undefined}
+        >
+          <span className="tick">
             <Icon name="check" size={11} stroke={2.2} />
+          </span>
+          <button className="pbtn cancel" aria-label="Cancel dictation" onPointerDown={(e) => e.stopPropagation()} onClick={() => void api.invoke('dictate:cancel')}>
+            <Icon name="x" size={10} stroke={2} />
+          </button>
+          <div ref={wave} className={`wave ${quiet ? 'quiet' : ''}`}>
+            {BARS.map((i) => <span key={i} />)}
           </div>
-        ) : active ? (
-          <div className={`pill ${phase}`}>
-            <button className="pbtn cancel" aria-label="Cancel dictation" onPointerDown={(e) => e.stopPropagation()} onClick={() => void api.invoke('dictate:cancel')}>
-              <Icon name="x" size={10} stroke={2} />
-            </button>
-            <div ref={wave} className={`wave ${quiet ? 'quiet' : ''}`}>
-              {phase === 'processing' ? (
-                <div className="dots" role="progressbar" aria-label="Writing your text"><i /><i /><i /></div>
-              ) : (
-                BARS.map((i) => <span key={i} />)
-              )}
-            </div>
-            <button
-              className="pbtn finish"
-              aria-label="Finish and insert text"
-              onPointerDown={(e) => e.stopPropagation()}
-              disabled={phase !== 'listening'}
-              style={phase === 'listening' ? undefined : { visibility: 'hidden' }}
-              onClick={() => void api.invoke('dictate:stop')}
-            >
-              <Icon name="check" size={10} stroke={2.2} />
-            </button>
-          </div>
-        ) : hover ? (
+          <div className="dots" role="progressbar" aria-label="Writing your text"><i /><i /><i /></div>
+          <button
+            className="pbtn finish"
+            aria-label="Finish and insert text"
+            onPointerDown={(e) => e.stopPropagation()}
+            disabled={phase !== 'listening'}
+            onClick={() => void api.invoke('dictate:stop')}
+          >
+            <Icon name="check" size={10} stroke={2.2} />
+          </button>
           <div className="tools">
-            <div className="tip">
+            <div className="tip mictip">
               <span className="tiplabel">
                 {paused ? (
                   'Shortcut paused'
@@ -264,7 +260,7 @@ export function Overlay() {
                 <Icon name="mic" size={14} stroke={2} />
               </button>
             </div>
-            <div className="tip">
+            <div className="tip notetip">
               <span className="tiplabel">
                 {notes ? 'Stop notes' : 'Start notes'} {notesKeys.length > 0 && <b>{comboLabel(notesKeys)}</b>}
               </span>
@@ -273,9 +269,7 @@ export function Overlay() {
               </button>
             </div>
           </div>
-        ) : (
-          <div className={`handle ${phase} ${paused ? 'paused' : ''} ${notes ? 'notes' : ''}`} />
-        )}
+        </div>
       </div>
     </div>
   )

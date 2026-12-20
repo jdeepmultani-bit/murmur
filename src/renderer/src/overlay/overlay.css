@@ -1,11 +1,12 @@
 /* sizes: retune the whole overlay here (exact sizes from the Murmur 2.0 mocks) */
 :root {
-  --pill-w: 28px; --pill-l: 96px; --pill-l-busy: 58px; --busy-w: 24px; /* recording pill thickness / length; processing is a short capsule holding the X and a slider track */
-  --idle-w: 6px; --idle-l: 36px; --done-a: 24px; --done-b: 24px; /* done tick: a true circle */
+  --pill-w: 28px; --pill-l: 96px; --pill-l-busy: 58px; --busy-w: 24px; /* recording pill thickness / length; processing is a short capsule holding the X and the dots */
+  --idle-w: 6px; --idle-l: 36px; --done-a: 24px; /* done tick: a true circle */
   --btn: 18px; --bar: 2px; --bar-gap: 2px; --bar-max: 17px; --bar-min: .2; /* 11 bars x 2 px + 10 gaps = the mock's 42 px wave */
   --tool-w: 24px; --mic-l: 40px; /* hover tools: mic capsule is as wide as the round notes button but taller */
   --hit-w: 14px; --hit-l: 44px; /* idle hover/drag zone, the only part of the window that takes the mouse while idle */
   --soft: cubic-bezier(.22, 1, .36, 1); --ease: cubic-bezier(.2, .7, .2, 1);
+  --spring: cubic-bezier(.3, 1.3, .5, 1); /* gentle spring, about 3% overshoot */
 }
 /* pill colours per look and theme; Overlay.tsx sets data-look / data-theme on .stage */
 .stage { --pill: #2f3a41; --pill-ink: #f4f8f8; --pill-button: #4d5b62; --pill-wave: #f0a488; --pill-err: #ff9f93; } /* Copper Ink, light */
@@ -19,107 +20,121 @@ body { font: 500 13px/1.2 'Segoe UI Variable Text', 'Segoe UI', system-ui, -appl
 button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; display: grid; place-items: center; }
 button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px; }
 
-.stage { height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 3px; color: var(--pill-ink); }
+/* --sx/--sy: labels slide in from the dock side; --line-w/-h: the idle line, which the done tick morphs back into */
+.stage { height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 3px; color: var(--pill-ink); --sx: 6px; --sy: 0px; --line-w: var(--idle-w); --line-h: var(--idle-l); }
 
-/* status label to the left of the dock */
+/* status label beside the dock */
 .label, .tiplabel {
   padding: 6px 11px; font-size: 12px; border-radius: 999px; white-space: nowrap;
   background: var(--pill); color: var(--pill-ink); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 6px rgba(0, 0, 0, .45);
-  opacity: 0; transform: translateX(6px); transition: opacity .3s ease-out, transform .3s ease-out;
+  opacity: 0; transform: translate(var(--sx), var(--sy)); transition: opacity .25s ease-out, transform .25s ease-out;
   pointer-events: none;
 }
 .tiplabel b { font-weight: 700; margin-left: 5px; }
 .label.on { opacity: 1; transform: none; }
-.label:not(.on) { display: none; }
+@starting-style { .label.on { opacity: 0; transform: translate(var(--sx), var(--sy)); } }
+.label:not(.on) { display: none; } /* the text clears with it, so only the entry animates */
 .label { white-space: normal; max-width: 220px; text-align: center; border-radius: 14px; line-height: 1.25; }
 .label.err { color: var(--pill-err); box-shadow: inset 0 0 0 1px var(--pill-err); }
 
 .dock { display: flex; align-items: center; justify-content: flex-end; min-width: var(--hit-w); min-height: var(--hit-l); }
 /* idle hover zone stays small so it does not cover scrollbars at the screen edge; it widens only once the tools or pill are shown */
-.dock:has(.tools), .dock:has(.pill) { min-width: 34px; min-height: 100px; }
+.dock:has(.shape.hover), .dock:has(.shape.pill) { min-width: 34px; min-height: 100px; }
 
-/* idle handle */
-.handle { width: var(--idle-w); height: var(--idle-l); border-radius: 99px; background: var(--pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 6px rgba(0, 0, 0, .45); opacity: .92; animation: in .3s ease-out; transition: opacity .3s ease-out; }
-.handle.paused { opacity: .5; }
-.handle.notes::after { content: ''; display: block; width: 3px; height: 3px; margin: 3px auto 0; border-radius: 50%; background: var(--pill-wave); animation: blink 2.4s ease-in-out infinite; }
-.mini.live .recdot { border-color: var(--pill-wave); }
-.mini.live .recdot::after { background: var(--pill-wave); animation: blink 2.4s ease-in-out infinite; }
-.handle.error { opacity: 1; box-shadow: 0 0 0 1px var(--pill-wave); }
-
-/* hover tools (mic + notes): same width, same full radius, the mic is taller */
-.tools { display: flex; flex-direction: column; align-items: center; gap: 6px; transform-origin: right center; }
-.tools > .tip { animation: morph .34s ease-out both; }
-.tools > .tip + .tip { animation-delay: .06s; }
-.tip { position: relative; display: flex; align-items: center; justify-content: center; }
-.tiplabel { position: absolute; right: calc(100% + 10px); }
-.tip:hover .tiplabel { opacity: 1; transform: none; }
-.mic, .mini { width: var(--tool-w); border-radius: 999px; color: var(--pill-ink); background: var(--pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 6px rgba(0, 0, 0, .45); transition: background .25s ease-out; }
-.mic { height: var(--mic-l); }
-.mini { height: var(--tool-w); }
-.mic:hover, .mini:hover { background: var(--pill-button); }
-.recdot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--pill-ink); display: grid; place-items: center; }
-.recdot::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--pill-ink); }
-
-/* recording pill */
-.pill {
-  position: relative; width: var(--pill-w); height: var(--pill-l); border-radius: 999px; padding: calc((var(--pill-w) - var(--btn)) / 2) 0; /* equal gap from every edge to X and tick */
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between; isolation: isolate;
-  animation: grow .3s ease-out; transition: height .3s ease-out, width .3s ease-out;
+/* the shape: --t thickness and --l length per state; transitions use the destination state's --dur/--curve (springy growing, plain ease-out shrinking) */
+.shape {
+  --t: var(--idle-w); --l: var(--idle-l); --pad: 5px; --dur: .22s; --curve: ease-out;
+  position: relative; width: var(--t); height: var(--l); border-radius: 999px;
+  display: grid; grid-template: 100% / 100%; place-items: center;
+  background: var(--pill); color: var(--pill-ink); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 6px rgba(0, 0, 0, .45);
+  transition: width var(--dur) var(--curve), height var(--dur) var(--curve), opacity .25s ease-out, background .25s ease-out, box-shadow .25s ease-out, scale .12s ease-out;
 }
-.pill.processing { height: var(--pill-l-busy); width: var(--busy-w); justify-content: center; gap: 6px; padding: calc((var(--busy-w) - var(--btn)) / 2) 0; }
-.pill.processing .finish { display: none; } /* only the tick hides: cancel stays reachable */
-.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 8px rgba(0, 0, 0, .45); } /* hairline so the dark pill shows on dark windows */
-.pill > * { position: relative; }
+.shape > * { grid-area: 1 / 1; }
+.shape.line { opacity: .92; }
+.shape.line.paused { opacity: .5; }
+.shape.line.error { opacity: 1; box-shadow: 0 0 0 1px var(--pill-wave); }
+.shape.line.notes::after { content: ''; grid-area: 1 / 1; align-self: start; width: 3px; height: 3px; margin-top: 3px; border-radius: 50%; background: var(--pill-wave); animation: blink 2.4s ease-in-out infinite; }
+.shape.hover { --t: var(--tool-w); --l: var(--mic-l); --dur: .32s; --curve: var(--spring); }
+.shape.pill.listening { --t: var(--pill-w); --l: var(--pill-l); --pad: 5px; --dur: .36s; --curve: var(--spring); }
+.shape.pill.processing { --t: var(--busy-w); --l: var(--pill-l-busy); --pad: 5.5px; --dur: .3s; --curve: var(--soft); }
+.shape.done { --t: var(--done-a); --l: var(--done-a); --dur: .3s; --curve: var(--soft); animation: doneOut .5s ease-in-out .95s forwards; }
+.shape:has(.mic:active) { scale: .92; }
 
-.pbtn { position: relative; width: var(--btn); height: var(--btn); border-radius: 50%; transition: background .25s ease-out, opacity .25s ease-out; }
+/* every state's content is mounted; hidden parts fade and shrink out fast, shown parts fade in slightly after the shape starts moving */
+.tick, .pbtn, .wave, .dots, .tools { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s ease-out, scale .2s ease-out, visibility 0s .12s, margin .3s var(--soft); }
+.shape.done .tick, .shape.pill .cancel, .shape.listening .finish, .shape.listening .wave, .shape.processing .dots, .shape.hover .tools {
+  opacity: 1; scale: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease-out .06s, scale .3s var(--spring) .06s, visibility 0s, margin .3s var(--soft);
+}
+
+/* done: the tick draws in, holds about 850 ms, fades, and the circle melts back into the line (Overlay.tsx returns to idle after 1.8 s) */
+.tick svg { display: block; width: 11px; height: 11px; }
+.tick path { stroke-dasharray: 23; stroke-dashoffset: 0; } /* the check path is about 22.6 long */
+.shape.done .tick path { animation: draw .3s ease-out .12s backwards; }
+.shape.done .tick { animation: tickFade .25s ease-in .85s forwards; }
+@keyframes draw { from { stroke-dashoffset: 23; } }
+@keyframes tickFade { to { opacity: 0; scale: .6; } }
+@keyframes doneOut { to { width: var(--line-w); height: var(--line-h); opacity: .92; } }
+@keyframes tickOut { to { opacity: 0; } }
+
+/* recording pill: X at one end, tick at the other, level bars in the middle */
+.pbtn { position: relative; width: var(--btn); height: var(--btn); border-radius: 50%; scale: .6; }
 .pbtn::after { content: ''; position: absolute; inset: -3px; } /* 24 px hit area, same look */
-.cancel { background: var(--pill-button); color: var(--pill-ink); }
-.cancel:hover { filter: brightness(1.15); }
-.finish { background: var(--pill-ink); color: var(--pill); }
-.finish:hover { opacity: .88; }
-.finish:disabled { opacity: .35; cursor: default; }
+.cancel { align-self: start; margin-top: var(--pad); background: var(--pill-button); color: var(--pill-ink); }
+.finish { align-self: end; margin-bottom: var(--pad); background: var(--pill-ink); color: var(--pill); }
+.cancel:hover, .finish:hover { filter: brightness(1.15); }
 
-.wave { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--bar-gap); width: 100%; }
+.wave { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--bar-gap); transform: scaleX(0); transition: opacity .12s ease-out, transform .2s ease-out, visibility 0s .12s; }
+.shape.listening .wave { transform: none; transition: opacity .2s ease-out .08s, transform .32s var(--spring) .08s, visibility 0s; } /* bars rise from zero, collapse when writing starts */
 /* --s (0-1.1) is written per bar by the overlay each frame; transform only, so it stays on the compositor */
 .wave span { display: block; height: var(--bar); width: var(--bar-max); border-radius: 2px; background: var(--pill-wave); will-change: transform; --s: var(--bar-min); transform: scaleX(var(--s)); }
 .wave.quiet span { opacity: .7; }
 /* processing: three dots that rise and glow in turn, clearly 'working' */
-.wave:has(.dots) { flex: none; width: auto; }
-.dots { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--pill-wave); opacity: .35; animation: think 1.2s ease-in-out infinite; }
-.dots i:nth-child(2) { animation-delay: .15s; }
-.dots i:nth-child(3) { animation-delay: .3s; }
+.dots { align-self: end; margin-bottom: var(--pad); display: flex; flex-direction: column; align-items: center; gap: 4px; scale: .4; }
+.shape.processing .dots { scale: 1; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--pill-wave); opacity: .35; }
+.shape.processing .dots i { animation: think 1.2s ease-in-out infinite; }
+.shape.processing .dots i:nth-child(2) { animation-delay: .15s; }
+.shape.processing .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes think { 30% { opacity: 1; transform: scale(1.25); } 60%, 100% { opacity: .35; transform: none; } }
 
-@keyframes in { from { opacity: 0; } }
-@keyframes morph { from { opacity: 0; transform: translateX(8px); } }
-@keyframes grow { from { opacity: 0; transform: scale(.92); } }
-@keyframes blink { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .doneOnly { animation: tickOut 1ms 850ms forwards !important; } }
+/* hover tools: the shape is the mic capsule; the round notes button hangs just past its end */
+.tools { position: relative; width: 100%; height: 100%; }
+.tip { display: flex; align-items: center; justify-content: center; }
+.mictip { position: absolute; inset: 0; }
+.notetip { position: absolute; top: calc(100% + 6px); left: 50%; translate: -50% 0; transform-origin: top center; scale: .6; transition: scale .2s ease-out; }
+.shape.hover .notetip { scale: 1; transition: scale .32s var(--spring) .08s; }
+.tiplabel { position: absolute; right: calc(100% + 10px); }
+.tip:hover .tiplabel { opacity: 1; transform: none; }
+.mic { width: 100%; height: 100%; border-radius: 999px; transition: background .25s ease-out; }
+.mini { width: var(--tool-w); height: var(--tool-w); border-radius: 999px; color: var(--pill-ink); background: var(--pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 6px rgba(0, 0, 0, .45); transition: background .25s ease-out, scale .12s ease-out; }
+.mic:hover, .mini:hover { background: var(--pill-button); }
+.recdot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--pill-ink); display: grid; place-items: center; }
+.recdot::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--pill-ink); }
+.mini.live .recdot { border-color: var(--pill-wave); }
+.mini.live .recdot::after { background: var(--pill-wave); animation: blink 2.4s ease-in-out infinite; }
 
-/* done: just the tick in a small capsule; holds about 850 ms, then fades (Overlay.tsx returns to idle after 1.8 s) */
-.doneOnly { width: var(--done-b); height: var(--done-a); border-radius: 999px; display: grid; place-items: center; background: var(--pill); color: var(--pill-ink); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38), 0 1px 6px rgba(0, 0, 0, .45); animation: in .2s ease-out, tickOut .95s ease-out .85s forwards; }
-.doneOnly svg { width: 11px; height: 11px; }
-@keyframes tickOut { to { opacity: 0; } }
+/* press feedback, last so it wins */
+.shape .pbtn:active, .shape .mini:active { scale: .92; transition: scale .12s ease-out; }
+
+@keyframes blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .shape.done { animation: tickOut 1ms 850ms forwards !important; } }
 
 /* ---- dock edges: left mirrors right; top/bottom lay the bar out horizontally */
 .dock { cursor: default; touch-action: none; }
-.stage.dock-left { flex-direction: row-reverse; padding: 0 0 0 3px; }
+.stage.dock-left { flex-direction: row-reverse; padding: 0 0 0 3px; --sx: -6px; }
 .stage.dock-left .tiplabel { right: auto; left: calc(100% + 10px); }
-.stage.dock-left .tools { transform-origin: left center; }
-.stage.dock-top, .stage.dock-bottom { flex-direction: column-reverse; justify-content: flex-end; align-items: center; padding: 3px 0 0; gap: 6px; }
-.stage.dock-bottom { flex-direction: column; padding: 0 0 3px; }
-.dock-top .dock, .dock-bottom .dock { min-width: var(--hit-l); min-height: var(--hit-w); }
-.dock-top .dock:has(.tools), .dock-top .dock:has(.pill), .dock-bottom .dock:has(.tools), .dock-bottom .dock:has(.pill) { min-width: 100px; min-height: 34px; }
-.dock-top .handle, .dock-bottom .handle { width: var(--idle-l); height: var(--idle-w); }
-.dock-top .handle.notes::after, .dock-bottom .handle.notes::after { margin: 0 0 0 40px; }
-.dock-top .tools, .dock-bottom .tools { flex-direction: row; }
-.dock-top .mic, .dock-bottom .mic { width: var(--mic-l); height: var(--tool-w); }
+.stage.dock-top, .stage.dock-bottom { flex-direction: column-reverse; justify-content: flex-end; align-items: center; padding: 3px 0 0; gap: 6px; --sx: 0px; --sy: -6px; --line-w: var(--idle-l); --line-h: var(--idle-w); }
+.stage.dock-bottom { flex-direction: column; padding: 0 0 3px; --sy: 6px; }
+.dock-top .dock, .dock-bottom .dock { min-width: var(--hit-l); min-height: var(--hit-w); justify-content: center; } /* centred, so the notes button past the mic stays inside the hit zone */
+.dock-top .dock:has(.shape.hover), .dock-top .dock:has(.shape.pill), .dock-bottom .dock:has(.shape.hover), .dock-bottom .dock:has(.shape.pill) { min-width: 100px; min-height: 34px; }
+.dock-top .shape, .dock-bottom .shape { width: var(--l); height: var(--t); }
+.dock-top .shape.line.notes::after, .dock-bottom .shape.line.notes::after { align-self: center; justify-self: end; margin: 0 3px 0 0; }
+.dock-top .notetip, .dock-bottom .notetip { top: 50%; left: calc(100% + 6px); translate: 0 -50%; transform-origin: left center; }
 .dock-top .tiplabel { right: auto; top: calc(100% + 8px); }
 .dock-bottom .tiplabel { right: auto; bottom: calc(100% + 8px); }
-.dock-top .pill, .dock-bottom .pill { width: var(--pill-l); height: var(--pill-w); flex-direction: row; padding: 0 calc((var(--pill-w) - var(--btn)) / 2); }
-.dock-top .pill.processing, .dock-bottom .pill.processing { width: var(--pill-l-busy); height: var(--busy-w); padding: 0 calc((var(--busy-w) - var(--btn)) / 2); }
-.dock-top .wave, .dock-bottom .wave { flex-direction: row; height: 100%; width: auto; }
+.dock-top .cancel, .dock-bottom .cancel { align-self: center; justify-self: start; margin: 0 0 0 var(--pad); }
+.dock-top .finish, .dock-bottom .finish { align-self: center; justify-self: end; margin: 0 var(--pad) 0 0; }
+.dock-top .dots, .dock-bottom .dots { flex-direction: row; align-self: center; justify-self: end; margin: 0 var(--pad) 0 0; }
+.dock-top .wave, .dock-bottom .wave { flex-direction: row; transform: scaleY(0); }
+.dock-top .shape.listening .wave, .dock-bottom .shape.listening .wave { transform: none; }
 .dock-top .wave span, .dock-bottom .wave span { width: var(--bar); height: var(--bar-max); transform: scaleY(var(--s)); }
-.dock-top .dots, .dock-bottom .dots { flex-direction: row; }
-.dock-top .doneOnly, .dock-bottom .doneOnly { width: var(--done-a); height: var(--done-b); }
