@@ -25,7 +25,7 @@ Everything you need for dictation still works fully offline. Groq stays optional
 
 ## Better
 
-- **Memory.** About 45 MB in the tray, down from about 300 MB in 1.6.2 (Task Manager, Memory column, on our test PC with a Radeon RX 7800 XT). Closing the dashboard frees its memory, and the meeting engine runs only during a meeting.
+- **Memory.** About 45 MB in the tray, down from about 300 MB in 1.6.2 (Task Manager, Memory column, on our test PC with a Radeon RX 7800 XT). Closing the dashboard frees its memory, and the meeting engine runs only during a meeting. After 10 idle minutes the speech model is unloaded too (change it under Settings, "Free memory when idle"); it reloads in about a second when you press your shortcut.
 - **Offline cleanup.** More self-corrections ("actually make that 9:30", "I mean" after a comma or full stop, a lone day, name or number swapped), tech words, spoken web and email addresses, weekday and month capitals, and near-miss fixes for dictionary terms. Phrases like "scratch that itch" are left alone.
 - **Quiet and short speech.** Whispered speech is lifted to a level Whisper can read, and very short phrases are padded so the local engine returns text.
 - **Groq rate limits.** If Groq returns a rate-limit error, new audio goes to the local engine for 60 seconds and AI cleanup pauses for the same time, so dictation keeps working.

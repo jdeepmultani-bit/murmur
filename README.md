@@ -126,7 +126,7 @@ Start notes with `Ctrl+Alt+N`, the Start notes button, or the "Meeting detected"
 
 ### Light on your PC
 
-- **About 45 MB of memory in the tray**, down from about 300 MB in 1.6.2. Measured in the Task Manager Memory column on our test PC (Radeon RX 7800 XT). Closing the dashboard frees its memory; the meeting engine runs only during a meeting.
+- **About 45 MB of memory in the tray**, down from about 300 MB in 1.6.2. Measured in the Task Manager Memory column on our test PC (Radeon RX 7800 XT). Closing the dashboard frees its memory; the meeting engine runs only during a meeting. After 10 idle minutes the speech model is unloaded too (change it under Settings, "Free memory when idle"); it reloads in about a second when you press your shortcut.
 - **Silent updates.** Murmur downloads updates in the background and installs them when you are not dictating, not in a meeting and not using its window. You can turn this off.
 
 ## What works offline, and what needs Groq

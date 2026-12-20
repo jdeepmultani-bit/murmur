@@ -62,7 +62,9 @@ describe('the real corrections still apply', () => {
     ['So, you know, we could start.', 'So, we could start.'],
     ["We should meet at the cafe. Scratch that, I'll call you.", "I'll call you."],
     ['Lunch at the cafe, no wait, at the pub.', 'Lunch at the pub.'],
-    ['I went from the shop. No, it was the supermarket.', 'I went from the supermarket.']
+    ['I went from the shop. No, it was the supermarket.', 'I went from the supermarket.'],
+    ['um so i think we should, uh, meet on tuesday no wait wednesday to finalise the colour scheme.', 'So I think we should meet on Wednesday to finalise the colour scheme.'],
+    ['so i think we should meet on tuesday no wait wednesday to finalise it.', 'So I think we should meet on Wednesday to finalise it.']
   ])('%s', (s, want) => expect(cleanup(s, o)).toBe(want))
 })
 
