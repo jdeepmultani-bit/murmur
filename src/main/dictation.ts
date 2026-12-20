@@ -138,7 +138,7 @@ export function cancel(): void {
 
 // No whisper prompt: a comma list of vocabulary/vault terms made whisper copy its Title Case and invent text (benchmark on the user's own audio: WER 14% -> 22%, invented-text clips 2 -> 11). Vocabulary is applied after transcription instead (cleanup.ts dictionary).
 
-async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix: string | Promise<string> = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats; subject: string; email: boolean; ms: { stt: number; ai: number } }> {
+async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix: string | Promise<string> = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats; subject: string; email: boolean; ms: { stt: number; ai: number }; aiWhy: string }> {
   const s = db.settings
   const vault = s.vaultSync ? activeVaultTerms(db.vault.terms, s.vaultHidden, s.vocabulary, s.replacements.map((r) => r.to)) : []
   if (s.groqFormat) warmGroq()
@@ -155,7 +155,9 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
   // AI cleanup (optional, Groq): backtracking, false starts, lists, emails like Wispr Flow; its text then gets the normal rules (dictionary, snippets, style)
   const key = groqKey()
   // under 6 words: nothing for the AI to restructure, the rules are instant
-  const ai = s.groqFormat && key && tr.text.trim().split(/\s+/).length >= 6 ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => logTo('timing.log', `ai ${why}`)) : null
+  const short = tr.text.trim().split(/\s+/).length < 6
+  let aiWhy = !s.groqFormat ? '' : !key ? (s.groqKey ? 'key unreadable' : 'no key') : short ? 'under 6 words' : ''
+  const ai = s.groqFormat && key && !short ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => (logTo('timing.log', `ai ${why}`), (aiWhy = why.replace(/ \d+ms.*$/s, '')))) : null
   const o = {
     language: tr.language,
     british: s.british,
@@ -171,7 +173,7 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
   }
   const { text, stats: fx } = cleanupWithStats(ai ?? tr.text, o)
   const subject = sp.subject ? cleanSubject(cleanupWithStats(sp.subject, { ...o, email: false, lists: false }).text) : '' // same dictionary and filler rules as the body
-  return { raw, text, fx, subject, email, ms: { stt: t1 - t0, ai: Date.now() - t1 } }
+  return { raw, text, fx, subject, email, ms: { stt: t1 - t0, ai: Date.now() - t1 }, aiWhy }
 }
 
 /** Fills an empty subject box once the body is in. Groq sees the text only when AI formatting is on; otherwise the rule fallback is used. */
@@ -182,6 +184,7 @@ async function autoSubject(id: number, text: string, app: string, title: string)
   if (subject && id === S.sessionId && S.phase === 'idle') await insertSubject(subject, app, title, db.settings.keepClipboard).catch(() => {})
 }
 
+let keyWarned = false // the unreadable-key notice is shown once per run
 const wordCount = (t: string) => (t.match(/[\p{L}\p{N}]+/gu) ?? []).length
 
 export async function processAudio(id: number, audio: Uint8Array, mime: string, durationMs: number, peak: number): Promise<void> {
@@ -203,17 +206,21 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
       return parts.join(' ')
     })
     pre.catch(() => {}) // the failure is reported through transcribeAndClean
-    const { raw, text, fx, subject, email, ms } = await transcribeAndClean(audio, mime, S.targetApp, pre, S.targetTitle)
+    const { raw, text, fx, subject, email, ms, aiWhy } = await transcribeAndClean(audio, mime, S.targetApp, pre, S.targetTitle)
     if (id !== S.sessionId) return void test?.done({ error: 'Cancelled' }) // cancelled while transcribing: the setup test must not hang
     if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
     if (!text) return void (logTo('timing.log', `no paste: ${raw.trim() ? `cleanup removed everything from "${raw.slice(0, 60)}"` : 'empty transcript'}`), toOverlay('empty'))
     const how = S.sttVia
     const tPaste = Date.now()
     await insertEmail(text.endsWith('\n') ? text : text + ' ', subject, S.targetApp, S.targetTitle, db.settings.keepClipboard)
-    logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
+    logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms${aiWhy && aiWhy !== 'ok' ? ` (${aiWhy})` : ''}, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
     addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: how === 'groq' ? 'groq' : 'local' }, fx)
     S.failed = null
+    // safeStorage cannot decrypt a key saved under another Windows profile: say so once instead of silently skipping the AI clean-up
+    const keyLost = aiWhy === 'key unreadable' && !keyWarned
+    if (keyLost) (keyWarned = true, logTo('timing.log', 'groq key set but cannot be decrypted on this PC'))
     if (how === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
+    else if (keyLost) toOverlay('note', { message: "Groq key can't be read on this PC: paste it again in Settings" })
     else toOverlay('done')
     pushState()
     if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle) // after the paste: never delays typing

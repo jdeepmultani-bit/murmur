@@ -33,6 +33,7 @@ function repeated(parts: string[]): { intro: string; items: string[] } | null {
   return first && okItems(items, 8) ? { intro: ps[0].slice(0, at + phrase.length), items } : null
 }
 
+const INTRO = /\b(?:list|agenda|things to (?:do|buy|get)|to-?dos?|steps|tasks)$/i
 function listify(sentence: string): string {
   const lead = /^\s*/.exec(sentence)![0]
   let body = sentence.trim()
@@ -41,8 +42,16 @@ function listify(sentence: string): string {
   const parts = body.split(/\s*,\s*/)
   let intro = ''
   let items: string[] = []
+  const colon = /^([^:,]{1,60}):\s*(.+)$/.exec(body) // "Shopping list: milk, eggs, bread and AA batteries"
+  const colonItems = colon && words(colon[1]) <= 6 ? splitItems(colon[2].split(/\s*,\s*/)) : []
   const rep = repeated(parts)
-  if (rep) {
+  if (okItems(colonItems, 8)) {
+    intro = colon![1]
+    items = colonItems
+  } else if (INTRO.test(parts[0]) && words(parts[0]) <= 6 && okItems(splitItems(parts.slice(1)), 8)) {
+    intro = parts[0] // "Shopping list, milk, eggs, bread": whisper wrote a comma for the colon
+    items = splitItems(parts.slice(1))
+  } else if (rep) {
     intro = rep.intro
     items = rep.items
   } else if (parts.length >= 4 && words(parts[0]) >= 3 && okItems(splitItems(parts.slice(1)))) {
@@ -63,7 +72,8 @@ function listify(sentence: string): string {
 // "First, fix the header. Second, update the footer. Third, add tests." -> bullets (the ordinal words stay: nothing is removed)
 const ORD = /^\s*(?:first(?:ly)?|second(?:ly)?|third(?:ly)?|fourth|fifth|next|then|after that|finally|lastly|number (?:one|two|three|four|five))\b/i
 function ordinals(line: string): string {
-  const s = line.match(/[^.!?]+[.!?]*/g)
+  // "first call Sam, second email Priya, third book the room": the comma before a later ordinal ends an item
+  const s = line.match(/[^.!?]+[.!?]*/g)?.flatMap((x) => x.split(/,\s+(?=(?:second(?:ly)?|third(?:ly)?|fourth|fifth|finally|lastly|number (?:two|three|four|five))\b)/i))
   if (!s) return line
   const at = s.findIndex((x) => /^\s*(?:first(?:ly)?|number one)\b/i.test(x))
   if (at < 0 || s.length - at < 3 || !s.slice(at).every((x) => ORD.test(x))) return line
@@ -73,12 +83,13 @@ function ordinals(line: string): string {
 
 // "I made a few changes. I fixed the header, updated the footer, added tests." -> the first sentence introduces, the second becomes bullets
 // (the leading "I"/"we" of the first item is dropped so every bullet starts with its verb)
-const CUE_END = /\b(?:changes|updates|fixes|tasks|steps|things|items|points|reasons|issues|problems|to-?dos|following)[.!?:]*\s*$/i
+const CUE_END = /\b(?:list|agenda|changes|updates|fixes|tasks|steps|things|items|points|reasons|issues|problems|to-?dos|following)(?: for (?:today|tomorrow|this week|next week|the week))?[.!?:]*\s*$/i
 function bulletsAfterCue(sentence: string): string | null {
   const body = sentence.trim().replace(/[.!?]+$/, '')
   if (!body.includes(',')) return null
   const items = splitItems(body.split(/\s*,\s*/)).map((i, n) => (n === 0 ? i.replace(/^(?:i|we)\s+/i, '') : i))
-  return okItems(items, 8) ? items.map((i) => `- ${cap(i)}`).join('\n') + '\n' : null
+  return okItems(items.map((i) => i.replace(/^then\s+/i, '')), 8) ? items // "then the bank": a sequence after a cue line is still a list
+    .map((i) => `- ${cap(i)}`).join('\n') + '\n' : null
 }
 function listLine(line: string): string {
   const s = line.match(/[^.!?]+[.!?]*/g)
@@ -137,7 +148,8 @@ export function emailLayout(t: string, name = ''): string {
   const s = SIGN.exec(body)
   const sure = s && new RegExp(`^(?:${SURE})$`, 'i').test(s[1])
   const nameOk = s && /^(?:\s+\p{Lu}[\p{L}'’.-]*){0,3}$/u.test(s[2]) // the SIGN regex is case-insensitive: "thanks for that" must not read as a name
-  const sign = s && nameOk && (sure || s[2].trim()) ? s : null // "thanks" alone at the end is part of the body, not a sign-off
+  const own = s && /(?:^|[.!?])$/.test(body.slice(0, s.index).trim()) // "... last week. Thanks." : its own last sentence
+  const sign = s && nameOk && (sure || s[2].trim() || (g && own)) ? s : null // "thanks" alone at the end is part of the body, unless the email opened with a greeting
   if (!g && !sign) {
     const p = paragraphs(t)
     return p.length > 1 ? p.join('\n\n') : t
@@ -145,22 +157,22 @@ export function emailLayout(t: string, name = ''): string {
   if (sign) body = body.slice(0, sign.index)
   body = cap(body.trim().replace(/[,;:]+$/, ''))
   if (body && !/[.!?]$/.test(body)) body += '.'
-  const who = sign ? (name.trim() || sign[2].trim()) : ''
+  const who = sign && (sure || sign[2].trim()) ? (name.trim() || sign[2].trim().replace(/(?<=\p{L}{2})\.$/u, '')) : '' // a lone "Thanks." gets no invented name
   return [g ? `${cap(g[1])},` : '', ...(body ? paragraphs(body) : []), sign ? `${cap(sign[1].toLowerCase())},${who ? `\n${who}` : ''}` : ''].filter(Boolean).join('\n\n')
 }
 
 /** Sentence case, no quotes or trailing punctuation, at most 60 characters (cut at a word). */
 export function cleanSubject(s: string): string {
-  const t = s.replace(/["“”'‘’`]+/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?,;:\-–\s]+$/, '')
+  const t = s.replace(/["“”'‘’`]+/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?,;:\-–\s]+$/, '').replace(/^[.,;:\-–\s]+/, '')
   const cut = t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, '') : t
   return cap(cut)
 }
 
 /** "subject: invoice for March. hi sam ..." / "subject colon x. body: ..." -> the subject and the rest. Only after ":" / "colon", or when a greeting or "body" follows; else it is ordinary speech. */
 export function splitSubject(t: string): { subject: string; rest: string } {
-  const m = /^\s*subject(?: line)?\b(?:\s*(:)|\s+colon\b[:,.]?)?\s*(.{1,80}?)(?:\s*[.!?]+\s+|(\s+body\s*[:.,]\s*))(\S.*)$/is.exec(t)
+  const m = /^\s*(?:(?:send an |write an |new )?email(?: to)? [\p{L}'’-]+,?\s+)?subject(?: line)?\b(?:\s*(:)|\s*,|\s+colon\b[:,.]?)?\s*(.{1,80}?)(?:\s*[.!?]+\s+|(\s+body\s*[:.,]\s*|\s*,?\s*new (?:line|paragraph)\b[\s,.:]*))(\S.*)$/isu.exec(t)
   const subject = m ? cleanSubject(m[2]) : ''
-  const ok = m && subject && (m[3] || /^(?:hi|hey|hello|hiya|dear|good (?:morning|afternoon|evening)|body)\b/i.test(m[4]) || m[1] || /^\s*subject(?: line)?\s+colon/i.test(t))
+  const ok = m && subject && (m[3] || /^(?:hi|hey|hello|hiya|dear|good (?:morning|afternoon|evening)|body)\b/i.test(m[4]) || m[1] || /^\s*subject(?: line)?\s+colon/i.test(t) || /^\s*(?:send an |write an |new )?email/i.test(t))
   return ok ? { subject, rest: m[4].trim() } : { subject: '', rest: t }
 }
 
