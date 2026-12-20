@@ -113,9 +113,11 @@ export function PageHead({ title, sub, children }: { title: string; sub: ReactNo
 }
 
 /** Counts up from 0 over 700 ms (cubic ease-out) the first time it shows; later changes (state pushes) jump straight to the value. */
+let counted = false // numbers count up once per app open; later page visits show them at once (no lag feel)
 export function useCountUp(target: number): number {
-  const [v, setV] = useState(reduced.matches ? target : 0)
-  const done = useRef(reduced.matches)
+  const [v, setV] = useState(reduced.matches || counted ? target : 0)
+  const done = useRef(reduced.matches || counted)
+  useEffect(() => () => void (counted = true), [])
   useEffect(() => {
     if (done.current) return setV(target)
     const start = performance.now()
