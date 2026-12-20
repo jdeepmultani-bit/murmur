@@ -73,9 +73,15 @@ export function App() {
               <small className="muted">
                 {s.settings.paused ? 'Shortcut is off.' : s.settings.handsfreeKeys.length ? <><kbd>{comboLabel(s.settings.handsfreeKeys)}</kbd> to dictate</> : <>Double-tap <kbd>{keyName(s.settings.triggerKey)}</kbd> to dictate</>}
               </small>
-              <small className="muted netNote" title="Murmur makes no network requests. Speech is transcribed on this PC.">
-                <Icon name="shield" size={13} stroke={1.6} /> Offline · 0 network requests
-              </small>
+              {s.settings.engineMode !== 'local' || s.settings.groqFormat ? (
+                <small className="muted netNote" title="Speech or text is sent to Groq for the features you switched on. Everything else stays on this PC.">
+                  <Icon name="shield" size={13} stroke={1.6} /> Groq cloud in use
+                </small>
+              ) : (
+                <small className="muted netNote" title="Murmur makes no network requests. Speech is transcribed on this PC.">
+                  <Icon name="shield" size={13} stroke={1.6} /> Offline · 0 network requests
+                </small>
+              )}
               <button className="btn" onClick={() => update({ paused: !s.settings.paused })}>
                 <Icon name={s.settings.paused ? 'play' : 'pause'} size={13} stroke={1.6} />
                 <span>{s.settings.paused ? 'Resume' : 'Pause'}</span>
