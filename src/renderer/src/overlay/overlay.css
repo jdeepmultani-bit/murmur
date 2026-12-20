@@ -68,7 +68,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 }
 .pill.processing { height: var(--pill-l-busy); width: var(--busy-w); justify-content: center; gap: 6px; padding: calc((var(--busy-w) - var(--btn)) / 2) 0; }
 .pill.processing .finish { display: none; } /* only the tick hides: cancel stays reachable */
-.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pill); }
+.pill::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24); } /* hairline so the dark pill shows on dark windows */
 .pill > * { position: relative; }
 
 .pbtn { position: relative; width: var(--btn); height: var(--btn); border-radius: 50%; transition: background .25s ease-out, opacity .25s ease-out; }
