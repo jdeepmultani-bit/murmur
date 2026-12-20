@@ -4,8 +4,13 @@ import { api } from '../api'
 import { closeMic, primeMic, recorderHooks } from './recorder'
 import './overlay.css'
 
-// warm mic (see recorder.ts Mic): opened on a first tap, closed when notes start (they open the mic with their own settings)
-api.on('cmd', (m: any) => (m.cmd === 'prime' ? primeMic(m.deviceId) : m.cmd === 'notes' && m.on && closeMic()))
+// warm mic (see recorder.ts Mic): opened on a first tap; never kept during notes (they open the mic with their own settings)
+let notes = false
+api.on('cmd', (m: any) => {
+  if (m.cmd === 'prime' && !notes) primeMic(m.deviceId)
+  if (m.cmd === 'notes') (notes = !!m.on) && closeMic()
+})
+recorderHooks.keepWarm = () => !notes
 recorderHooks.onset = (liveAt, preMs, warm) => api.send('overlay:onset', liveAt, preMs, warm)
 
 createRoot(document.getElementById('root')!).render(<Overlay />)

@@ -80,9 +80,9 @@ export const ptt = new PushToTalk(
 )
 export const releaseHold = () => (ptt.reset(), combos.endHold(), clearInterval(S.lostKeyCheck))
 
-/** First tap of a double-tap or a hold combo going down: the overlay opens the mic early so the first word is not lost (recorder.ts Mic). Not during notes: they hold the mic with other settings. */
+/** First tap of a double-tap: the overlay opens the mic early so the first word is not lost (recorder.ts Mic; it skips this during notes). Not on hold combos: Ctrl+Alt also starts other shortcuts. */
 export function prime(): void {
-  if (S.phase === 'idle' && !db.meetings.some((m) => !m.endedAt)) toOverlay('prime', { deviceId: db.settings.micDeviceId })
+  if (S.phase === 'idle') toOverlay('prime', { deviceId: db.settings.micDeviceId })
 }
 
 let tStart = 0 // hotkey time, for the onset log

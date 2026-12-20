@@ -41,7 +41,7 @@ export function tickWindow(outputLatency: number | undefined, tickOn: boolean): 
 export const TICK_MAX = 0.02
 
 /** Recorder events for main's timing log (set from the overlay entry; the recorder itself never talks IPC). liveAt = Date.now() of the first kept sample. */
-export const recorderHooks = { onset: (_liveAt: number, _preMs: number, _warm: boolean) => {} }
+export const recorderHooks = { onset: (_liveAt: number, _preMs: number, _warm: boolean) => {}, keepWarm: () => true }
 
 // ---- warm mic (pre-roll)
 // Opening the mic takes 60-200 ms (measured), so a quick "Yes please" lost its first word. The mic is therefore opened on the first tap of the
@@ -183,7 +183,7 @@ export class Recorder {
     for (const x of pre) this.segPeak = Math.max(this.segPeak, rms(x))
     this.pos = 0
     this.mute = null
-    this.tickOn = startSound
+    this.tickOn = startSound && !warm // measured on Sir's PC: the tick never showed above the mic's noise floor, while the mute window sat on the onset of quick speech; a warm start has no room to spare
     this.liveAt = warm ? Date.now() - preMs : 0
     this.onTail = null
     m.onBlock = (x) => {
@@ -245,7 +245,7 @@ export class Recorder {
     const data = encodeWav(this.segPeak >= SPEECH_FLOOR ? this.chunks : [])
     const m = this.mic
     this.release()
-    if (m && mic === m) park(m, KEEP_MS) // stays open for the next dictation (see Mic)
+    if (m && mic === m) recorderHooks.keepWarm() ? park(m, KEEP_MS) : closeMic() // stays open for the next dictation (see Mic), not beside a notes stream
     return { data, mime: 'audio/wav', durationMs, peak }
   }
 

@@ -391,7 +391,7 @@ export function tidy(t: string, english: boolean): string {
     .replace(/(^|[.!?] |\n)[ ,;:]+/g, '$1')
   if (english) t = t.replace(/(?<![\p{L}\p{N}'’])i(?=[\s,.;:!?'’]|$)/gu, 'I')
   if (english) t = t.replace(DAYS, (w) => w[0].toUpperCase() + w.slice(1))
-  if (english) t = t.replace(/(?<![\p{L}\p{N}£$€.,])(1[0-2]|0?[1-9])\.([0-5]\d)(?= ?[ap]\.?m\b)/giu, '$1:$2') // whisper writes "4.15pm": a clock time
+  if (english) t = t.replace(/(?<![\p{L}\p{N}£$€.,])(1[0-2]|0?[1-9])\.([0-5]\d) ?([ap]m)\b/giu, '$1:$2$3') // whisper writes "4.15pm": a clock time
   if (english) t = t.replace(/(?<=(?:[£$€]\d[\d,.]*|\d (?:pounds|dollars|euros)|\b(?:including|plus|excluding|ex|inc|add|no))[ ,]+)VAD\b/gi, (m) => (m === 'VAD' ? 'VAT' : m)) // misheard tax, only where money talk makes it certain
   return t.replace(/(^|[.!?] +|\n(?:- )?)(\p{Ll})/gu, (_, a: string, b: string) => a + b.toUpperCase()).trim()
 }

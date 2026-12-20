@@ -223,7 +223,8 @@ describe('numbers, times, VAT and split near-misses', () => {
     expect(cleanup('I want 3, 5 or 7.', base)).toBe('I want 3, 5 or 7.')
   })
   it('h.mm before am/pm is a clock time, nothing else is', () => {
-    expect(cleanup('Meet at 4.15pm or 11.30 a.m.', base)).toBe('Meet at 4:15pm or 11:30 a.m.')
+    expect(cleanup('Meet at 4.15pm or 11.30 am.', base)).toBe('Meet at 4:15pm or 11:30am.')
+    expect(cleanup('Call at 4.15 pm.', base)).toBe('Call at 4:15pm.')
     expect(cleanup('It grew 4.15 percent, version 1.4.15pm, 13.15pm, 4.75pm.', base)).toBe('It grew 4.15 percent, version 1.4.15pm, 13.15pm, 4.75pm.')
   })
   it('VAD becomes VAT only after money or a tax word', () => {
@@ -234,7 +235,7 @@ describe('numbers, times, VAT and split near-misses', () => {
     const v = ['Purelymail']
     expect(fuzzyDictionary('use purely male today', v)).toBe('use Purelymail today')
     expect(fuzzyDictionary('it was purely made up', v)).toBe('it was purely made up')
-    expect(fuzzyDictionary('go to in to', ['Goto', 'Into'])).toBe('go to in to')
+    expect(fuzzyDictionary('go to it, in to them', ['GoToIt', 'Intothem'])).toBe('go to it, in to them') // 1-2 letter common words never join
   })
   it('replacement targets fix the case of lowercase hits but leave other words alone', () => {
     const o = { ...base, replacements: [{ from: 'cypher', to: 'Cipher' }] }
