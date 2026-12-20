@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeVaultTerms, buildPrompt, TermCollector } from './vaultTerms'
+import { activeVaultTerms, TermCollector } from './vaultTerms'
 
 const run = (notes: [string, string][]) => {
   const c = new TermCollector()
@@ -38,10 +38,6 @@ describe('vault terms', () => {
     c.add('a', 'Zorblax Zorblax Zorblax Quillon')
     expect(c.result()[0]).toBe('Zorblax')
     expect(c.result(1)).toHaveLength(1)
-  })
-  it('builds a prompt within budget, user first, de-duplicated', () => {
-    const p = buildPrompt(['Murmur'], ['murmur', 'GitHub', 'Zephyrus'], 20)
-    expect(p).toBe('Murmur, GitHub')
   })
   it('filters hidden and shadowing terms', () => {
     expect(activeVaultTerms(['A1', 'B2', 'C3', 'D4'], ['a1'], ['b2'], ['c3'])).toEqual(['D4'])

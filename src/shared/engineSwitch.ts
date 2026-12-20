@@ -21,7 +21,7 @@ export const usesGroq = (m: EngineMode): boolean => m !== 'local'
 export const needsModel = (t: Target): ModelId | null => (t.mode === 'groq' ? null : t.model)
 
 /** Throws with a user-readable message if any step fails; the current engine then stays active. */
-export async function switchEngine(target: Target, current: Target, d: SwitchDeps): Promise<void> {
+export async function switchEngine(target: Target, d: SwitchDeps): Promise<void> {
   d.onStep('checking')
   if (usesGroq(target.mode) && !d.hasGroqKey()) throw new Error('Add your Groq key first')
   const m = needsModel(target)
@@ -39,6 +39,5 @@ export async function switchEngine(target: Target, current: Target, d: SwitchDep
   d.onStep('cleaning')
   // only now, with the new engine proven on real speech and active: drop user-downloaded models it no longer uses
   for (const old of ['turbo', 'small'] as ModelId[]) if (old !== m && d.userDownloaded(old)) d.remove(old)
-  void current
   d.onStep('done')
 }

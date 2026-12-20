@@ -32,7 +32,13 @@
     },
     "files": [
       "out/**/*",
-      "resources/**/*"
+      "resources/**/*",
+      "!resources/icon.svg",
+      "!node_modules/uiohook-napi/build/Release/obj/**",
+      "!node_modules/uiohook-napi/build/Release/*.{lib,iobj,ipdb,pdb,exp}",
+      "!node_modules/uiohook-napi/libuiohook/src/**",
+      "!node_modules/uiohook-napi/prebuilds/{darwin-arm64,darwin-x64,linux-arm64,linux-loong64,linux-x64,win32-arm64}/**",
+      "!node_modules/koffi/{vendor,lib,doc}/**"
     ],
     "extraResources": [
       {
@@ -66,10 +72,6 @@
       "allowToChangeInstallationDirectory": true,
       "shortcutName": "Murmur"
     },
-    "mac": {
-      "target": "dmg",
-      "category": "public.app-category.productivity"
-    },
     "electronLanguages": [
       "en-US",
       "en-GB"
@@ -80,6 +82,8 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
@@ -90,8 +94,6 @@
   "dependencies": {
     "electron-updater": "^6.8.11",
     "koffi": "^3.3.8",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "uiohook-napi": "^1.5.5"
   },
   "allowScripts": {
