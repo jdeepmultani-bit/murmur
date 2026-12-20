@@ -47,8 +47,6 @@ export const stripTags = (t: string): string =>
 // Whisper's training-data outros: it invents these on silence or noise. Removed only as whole sentences, wherever they appear.
 const OUTRO = /(?:^|(?<=[.!?]\s))[^.!?]*\b(?:thanks? (?:you )?(?:so much )?for watching|see you (?:in the |next )?(?:next )?(?:video|time|one)|(?:please )?(?:like and )?subscribe|like button|(?:the |my )?youtube channel|subtitles by|transcribed by)\b[^.!?]*[.!?]*\s*/gi
 
-/** A clip that is only one of these is almost always whisper inventing it on silence or a click (see phantom.ts). */
-export const STOCK_PHRASE = /^\s*(?:thank you|thanks|you|bye|okay|ok)(?: (?:so|very) much)?[.!]*\s*$|^\s*thanks for watching[.!]*\s*$/i
 const HALLUCINATIONS = [
   /^(thanks|thank you) (so much )?for watching[.!]*$/i,
   /^please subscribe[.!]*$/i,

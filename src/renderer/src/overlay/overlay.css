@@ -28,7 +28,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
   opacity: 0; transform: translateX(6px); transition: opacity .3s ease-out, transform .3s ease-out;
   pointer-events: none;
 }
-.label b, .tiplabel b { font-weight: 700; margin-left: 5px; }
+.tiplabel b { font-weight: 700; margin-left: 5px; }
 .label.on { opacity: 1; transform: none; }
 .label:not(.on) { display: none; }
 .label { white-space: normal; max-width: 220px; text-align: center; border-radius: 14px; line-height: 1.25; }

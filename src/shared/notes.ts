@@ -1,5 +1,6 @@
 // Deterministic meeting notes: extractive summary, action items, decisions, questions, key terms, Markdown. No AI, same input => same output.
 import { dayStr } from './insights'
+export { silenceCut } from './silence'
 import type { ActionItem, Meeting, MeetingLine, MeetingTopic, NotesSummary } from './types'
 
 /** Code-unit order: unlike localeCompare it never depends on the machine's ICU data or locale. */
@@ -169,19 +170,6 @@ export const cleanChunk = (t: string): string => {
   return /[\p{L}\p{N}]/u.test(x) ? x : ''
 }
 
-/** Index to cut an audio buffer at: the quietest 500 ms window after minSamples, else maxSamples. Keeps words whole. */
-export function silenceCut(x: Float32Array, rate: number, minSec = 20, maxSec = 30): number {
-  const min = Math.floor(minSec * rate), max = Math.min(x.length, Math.floor(maxSec * rate)), win = Math.floor(rate / 2)
-  if (x.length < min + win) return 0
-  let best = max, bestE = Infinity
-  for (let s = min; s + win <= max; s += win >> 2) {
-    let e = 0
-    for (let i = s; i < s + win; i += 8) e += x[i] * x[i]
-    if (e < bestE) (bestE = e, (best = s + (win >> 1)))
-  }
-  return best
-}
-
 /** Who a line is attributed to: the mic is Me; call audio takes a name only when the AI says exactly one person spoke there. '' = unknown (mixed audio). */
 export function speakerLabel(m: Meeting, l: MeetingLine): string {
   if (l.speaker === 'me') return 'Me'
@@ -238,9 +226,12 @@ const clock = (v: unknown): number => {
   return p.length > 3 || p.some((x) => !Number.isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0) * 1000
 }
 
+/** Reasoning models may prefix their answer with a <think> block. */
+export const stripThink = (s: string): string => s.replace(/<think>[\s\S]*?<\/think>/g, '')
+
 /** Model reply -> notes, or null when it is not usable JSON with a summary (caller then keeps the offline notes). */
 export function parseAiNotes(raw: string): AiNotes | null {
-  const x = raw.replace(/<think>[\s\S]*?<\/think>/g, '')
+  const x = stripThink(raw)
   const a = x.indexOf('{'), b = x.lastIndexOf('}')
   if (a < 0 || b <= a) return null
   let j: Record<string, unknown>

@@ -1,6 +1,7 @@
 import fs from 'fs'
 import { switchEngine, type Target } from '../shared/engineSwitch'
-import { download, MODELS, modelPath, remove as removeModel, userDownloaded, type ModelId } from './models'
+import { download, MODELS, modelPath, remove as removeModel, userDownloaded } from './models'
+import type { ModelId } from '../shared/engineSwitch'
 import { groqTranscribe } from './groq'
 import { db, saveSettings } from './store'
 import { WhisperEngine } from './stt'
@@ -56,7 +57,7 @@ let switching: Promise<void> | null = null
 export function runSwitch(t: Target): Promise<void> {
   if (switching) return switching
   const step = (s: string, error?: string) => ((S.setup.switching = { step: s, mode: t.mode, model: t.model, error }), pushState())
-  switching = switchEngine(t, { mode: db.settings.engineMode, model: db.settings.localModel }, {
+  switching = switchEngine(t, {
     have: (m) => !!modelPath(m, bundled),
     download: (m) =>
       download(m, (pct) => ((S.setup.download = { model: m, pct }), pushState()), () => step('verifying')).then(

@@ -2,6 +2,7 @@
 import { clipboard, ClipboardItem } from 'electron'
 import path from 'path'
 import koffi from 'koffi'
+import { sleep } from './stt'
 import { uIOhook, UiohookKey } from 'uiohook-napi'
 import { hasSubjectBox } from '../shared/appCategory'
 import type { ComboAction, ComboMachine, HotkeyAction, HotkeyMachine } from '../shared/hotkeyMachine'
@@ -18,13 +19,12 @@ function win32(): Native | null {
     const OpenProcess = kernel32.func('void* __stdcall OpenProcess(uint32_t access, bool inherit, uint32_t pid)')
     const QueryName = kernel32.func('bool __stdcall QueryFullProcessImageNameW(void* h, uint32_t flags, void* buf, _Inout_ uint32_t* size)')
     const CloseHandle = kernel32.func('bool __stdcall CloseHandle(void* h)')
-    const WndProc = koffi.proto('bool __stdcall WNDENUMPROC(void* hwnd, intptr_t lparam)')
+    koffi.proto('bool __stdcall WNDENUMPROC(void* hwnd, intptr_t lparam)')
     const EnumWindows = user32.func('bool __stdcall EnumWindows(WNDENUMPROC* cb, intptr_t lparam)')
     const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(void* h)')
     const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void* h, void* buf, int max)')
     const GetAsyncKeyState = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)')
     const keybd_event = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)')
-    void WndProc
     const exeOf = (hwnd: unknown): string => {
       const pid = [0]
       GetWindowThreadProcessId(hwnd, pid)
@@ -103,7 +103,6 @@ export function listWindows(): { title: string; exe: string }[] {
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let inserting = Promise.resolve()
 
 /** Paste text at the cursor of whatever app has focus. keep: the text stays on the clipboard; otherwise the user's previous clipboard is put back. */

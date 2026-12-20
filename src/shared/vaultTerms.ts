@@ -96,21 +96,6 @@ export class TermCollector {
   }
 }
 
-/** Whisper initial prompt: user words first, then vault terms, whole terms only, within the char budget (~200 tokens). */
-export function buildPrompt(user: string[], vault: string[], max = 800): string {
-  let out = ''
-  const seen = new Set<string>()
-  for (const t of [...user, ...vault]) {
-    const w = t.trim()
-    if (!w || seen.has(w.toLowerCase())) continue
-    const next = out ? `${out}, ${w}` : w
-    if (next.length > max) break
-    seen.add(w.toLowerCase())
-    out = next
-  }
-  return out
-}
-
 /** Vault terms safe to feed cleanup: not hidden, not shadowing a user word or a user replacement result. */
 export function activeVaultTerms(terms: string[], hidden: string[], user: string[], replacementTargets: string[]): string[] {
   const skip = new Set([...hidden, ...user, ...replacementTargets].map((x) => x.trim().toLowerCase()))

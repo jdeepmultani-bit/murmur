@@ -1,5 +1,5 @@
 // Microphone capture (dictation) and mic + system-audio capture (meeting notes). The mic is opened only for the duration of one dictation, then fully released.
-import { silenceCut } from '../../../shared/notes'
+import { silenceCut } from '../../../shared/silence'
 import { SPEECH_FLOOR } from '../../../shared/phantom'
 
 export interface Recording { data: Uint8Array; mime: string; durationMs: number; peak: number }

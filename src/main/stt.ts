@@ -43,7 +43,7 @@ const freePort = () =>
       s.close(() => res(p))
     })
   })
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export class WhisperEngine implements Transcriber {
   private proc: ChildProcess | null = null

@@ -12,7 +12,7 @@ import type { Meeting } from '../shared/types'
 import { db, deleteMeeting, saveMeeting } from './store'
 import { listWindows } from './platform'
 import { groqAsk } from './groq'
-import type { Transcript, TranscribeOptions } from './stt'
+import { sleep, type Transcript, type TranscribeOptions } from './stt'
 
 export interface MeetingDeps {
   transcribe: (audio: Uint8Array, o: TranscribeOptions) => Promise<Transcript>
@@ -26,7 +26,6 @@ export interface MeetingDeps {
   aiNotes?: (transcript: string) => Promise<AiNotes | null> // optional Groq notes; the transcript is shared/notes compactTranscript()
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let deps: MeetingDeps
 let live: Meeting | null = null
 let finalising: ReturnType<typeof setTimeout> | null = null

@@ -179,7 +179,7 @@ export function watchDisplays(): void {
     else replace()
   })
   const follow = (): void => {
-    setTimeout(follow, S.phase !== 'idle' || nearOverlay() ? 30 : 150) // fast only while dictating or with the cursor by the line; scheduled first so one throw cannot end the loop
+    setTimeout(follow, S.phase !== 'idle' || nearOverlay() ? 30 : 250) // fast only while dictating or with the cursor by the line; scheduled first so one throw cannot end the loop
     pollHover()
     const ds = allDisplays()
     if (S.overlay && !S.drag && ds.length && displayAt(ds, screen.getCursorScreenPoint()).id !== S.lastDisplay) placeOverlay(true)

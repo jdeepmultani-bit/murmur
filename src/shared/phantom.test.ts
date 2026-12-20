@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropPhantomThanks, levels, liftWav, normGain } from './phantom'
+import { dropPhantomThanks, normGain } from './phantom'
 
 // 16 kHz mono WAV: `segments` of [seconds, amplitude 0-1]
 function wav(...segments: [number, number][]): Uint8Array {

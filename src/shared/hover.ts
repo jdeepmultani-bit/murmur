@@ -1,5 +1,6 @@
 // Whether the overlay window takes mouse input is decided in main from the real cursor position, not from renderer mouseenter/leave (those get lost).
-export interface Box { x: number; y: number; width: number; height: number }
+import type { Rect } from './placement'
+export type Box = Rect
 export interface HoverState { inside: boolean; run: number }
 
 /** Cursor (screen DIP) against a rect given relative to the window origin, with a tolerance around it. */

@@ -1,7 +1,7 @@
 // Optional Groq cloud support (off unless the user adds their own key): transcription fallback and layout tidy-up.
 // Called from the main process only. Audio goes to Groq only in the Groq engine modes; formatting sends text only.
 import { cleanSubject } from '../shared/layout'
-import { bestLines, compactTranscript, mergeAll, parseAiNotes, type AiNotes } from '../shared/notes'
+import { bestLines, compactTranscript, mergeAll, parseAiNotes, stripThink, type AiNotes } from '../shared/notes'
 import type { MeetingLine } from '../shared/types'
 const API = 'https://api.groq.com/openai/v1'
 
@@ -45,6 +45,8 @@ Example: "Send it to John, no wait, to Sarah." -> "Send it to Sarah."`
 // fastest good model on Groq's free tier (benchmarked: 80-300 ms); the next ones are used if Groq retires it
 const CLEAN_MODELS = process.env.MURMUR_CLEAN_MODEL ? [process.env.MURMUR_CLEAN_MODEL] : ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b']
 let cleanModel = 0
+const isOss = (m: string) => m.startsWith('openai/gpt-oss')
+const reasoningOpts = (m: string) => (isOss(m) ? { reasoning_effort: 'low', include_reasoning: false } : m.startsWith('qwen/') ? { reasoning_effort: 'none' } : {})
 const STYLE: Record<string, string> = {
   formal: 'formal: proper capitals and full punctuation',
   neutral: 'normal capitals and punctuation',
@@ -83,8 +85,8 @@ export async function groqClean(raw: string, ctx: { category: string; style: str
       body: JSON.stringify({
         model: CLEAN_MODEL,
         temperature: 0,
-        ...(CLEAN_MODEL.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : CLEAN_MODEL.startsWith('qwen/') ? { reasoning_effort: 'none' } : {}),
-        max_tokens: cleanMaxTokens(raw, CLEAN_MODEL.startsWith('openai/gpt-oss')),
+        ...reasoningOpts(CLEAN_MODEL),
+        max_tokens: cleanMaxTokens(raw, isOss(CLEAN_MODEL)),
         messages: [
           { role: 'system', content: PROMPT },
           { role: 'user', content: `Style: ${STYLE[ctx.style] ?? STYLE.neutral}\nApp category: ${ctx.category}${ctx.name ? `\nSpeaker's name (use only if they sign off with their name): ${ctx.name}` : ''}\n\nTranscript:\n${raw}` }
@@ -123,7 +125,7 @@ async function chat(key: string, system: string, user: string, maxTokens: number
         model,
         temperature: 0,
         ...(json ? { response_format: { type: 'json_object' } } : {}),
-        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : model.startsWith('qwen/') ? { reasoning_effort: 'none' } : {}), // thinking tokens would eat max_tokens
+        ...reasoningOpts(model), // thinking tokens would eat max_tokens
         max_tokens: maxTokens,
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }]
       }),
@@ -166,12 +168,12 @@ export async function groqNotes(compact: string, key: string): Promise<AiNotes |
 /** Short answer from the stored summary and the 12 best-matching lines only, or null if Groq failed. */
 export async function groqAsk(summary: string[], lines: MeetingLine[], question: string, key: string): Promise<string | null> {
   const user = `Notes:\n${summary.map((s) => `- ${s}`).join('\n')}\n\nLines:\n${compactTranscript(bestLines(lines, question, 12))}\n\nQuestion: ${question}`
-  return (await chat(key, ASK_PROMPT, user, 220, false, 20_000))?.replace(/<think>[\s\S]*?<\/think>/g, '').trim() || null
+  return stripThink((await chat(key, ASK_PROMPT, user, 220, false, 20_000)) ?? '').trim() || null
 }
 
 /** A plain 3-6 word subject for an email body, or null (no key, slow, refused, empty): the caller then uses the rule fallback. */
 export async function groqSubject(body: string, key: string): Promise<string | null> {
   if (Date.now() < cleanPausedUntil) return null
   const out = await chat(key, 'Write a plain 3-6 word email subject for this message, no salesy words, no quotes, no emoji, sentence case.', body.slice(0, 2000), 16, false, 1500)
-  return (out && cleanSubject(out.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n')[0].replace(/^subject:\s*/i, '').replace(/\p{Extended_Pictographic}/gu, ''))) || null
+  return (out && cleanSubject(stripThink(out).trim().split('\n')[0].replace(/^subject:\s*/i, '').replace(/\p{Extended_Pictographic}/gu, ''))) || null
 }

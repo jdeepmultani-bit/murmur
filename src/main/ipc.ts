@@ -10,7 +10,7 @@ import { applyMeetingSettings, askMeeting, setActionDone, deleteAudio, notesErro
 import { captureCombo } from './platform'
 import { checkUpdates, stopAuto } from './updates'
 import { engine, groqKey, machine, type Phase, pushState, S, state } from './state'
-import { applySettings, fromOverlay, setDockRect, showDash, toOverlay } from './windows'
+import { applySettings, fromOverlay, setDockRect, toOverlay } from './windows'
 import type { Box } from '../shared/hover'
 import { applyEngine, runSwitch } from './engine'
 import { armDrag, beginDrag, endDrag } from './drag'
@@ -75,7 +75,6 @@ export function registerIpc(): void {
   ipcMain.handle('dictate:toggle', () => (S.phase === 'idle' ? start(true) : stop()))
   ipcMain.handle('dictate:stop', () => stop())
   ipcMain.handle('dictate:cancel', () => cancel())
-  ipcMain.handle('dash:open', () => showDash())
   ipcMain.handle('vault:pick', async () => {
     const r = await dialog.showOpenDialog(S.dash!, { properties: ['openDirectory'], defaultPath: db.settings.vaultPath })
     return r.canceled ? '' : r.filePaths[0]

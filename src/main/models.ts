@@ -5,8 +5,9 @@ import { execFile } from 'child_process'
 import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import type { ModelId } from '../shared/engineSwitch'
+import { sleep } from './stt'
 
-export type ModelId = 'turbo' | 'small'
 const HF = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/'
 // sha256 checked against Hugging Face's published X-Linked-ETag for each file
 export const MODELS: Record<ModelId, { file: string; bytes: number; sha256: string; label: string }> = {
@@ -36,7 +37,6 @@ export function sha256(file: string): Promise<string> {
   })
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let active: Promise<void> | null = null
 /** Downloads with progress, resuming from the .part file (3 retries with backoff), then verifies SHA-256 before renaming. */
 export function download(id: ModelId, onPct: (pct: number) => void, onVerify: () => void = () => {}): Promise<void> {

@@ -1,6 +1,7 @@
 // Whisper invents "Thank you." when audio ends in silence or noise. Real speech is never touched: the words are only dropped
 // when the sound itself shows nobody said them (a silent tail, or a clip that is nothing but a faint blip).
-import { STOCK_PHRASE } from './cleanup'
+/** A clip that is only one of these is almost always whisper inventing it on silence or a click (see phantom.ts). */
+export const STOCK_PHRASE = /^\s*(?:thank you|thanks|you|bye|okay|ok)(?: (?:so|very) much)?[.!]*\s*$|^\s*thanks for watching[.!]*\s*$/i
 
 const THANKS = /(?:^|(?<=[.!?]\s))\s*(?:thank you|thanks)(?: (?:so|very) much)?(?: for (?:listening|watching))?[.!]*\s*$/i
 
