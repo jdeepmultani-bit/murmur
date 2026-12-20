@@ -35,7 +35,8 @@ function collect(): void {
   } catch { /* not available: the trim still runs */ }
 }
 
-const quiet = (): boolean => S.phase === 'idle' && !(S.dash && !S.dash.isDestroyed()) && !db.meetings.some((m) => !m.endedAt)
+const dashOpen = (): boolean => !!S.dash && !S.dash.isDestroyed()
+const quiet = (): boolean => S.phase === 'idle' && !db.meetings.some((m) => !m.endedAt) // an open dashboard no longer blocks the trim: only its own renderer is skipped
 
 /** Frees what idle Murmur does not touch: main-process garbage, then the working sets of the GPU, renderer, utility and
  * whisper processes. The main process (keyboard hook) only on a deep trim, after long idle: a hook page read back under
@@ -46,6 +47,7 @@ export function trimNow(deep = false): void {
   if (!empty) return
   const pids = new Set(app.getAppMetrics().filter((m) => deep || m.type !== 'Browser').map((m) => m.pid))
   if (engine.pid) pids.add(engine.pid)
+  if (dashOpen()) pids.delete(S.dash!.webContents.getOSProcessId()) // the window in use keeps its memory, so scrolling stays smooth
   for (const pid of pids) try { empty(pid) } catch { /* process just exited */ }
 }
 
