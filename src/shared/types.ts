@@ -47,6 +47,7 @@ export interface Settings {
   notesKeys: string[] // meeting notes start/stop
   keepMeetingAudio: boolean // keep each meeting's audio (compressed) in the app folder, for playback
   dock: 'right' | 'left' | 'top' | 'bottom' // screen edge of the bar; it follows the mouse to other screens while idle
+  typingWpm?: number // measured by the speed test; unset = assume 40 wpm for "time saved"
 }
 
 export interface HistoryItem {

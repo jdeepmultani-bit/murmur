@@ -17,7 +17,12 @@ export function categoryOf(exe: string): Category {
   return CAT_RULES.find(([, re]) => re.test(e))?.[0] ?? 'Other'
 }
 
-export const EMPTY_STATS = (): Stats => ({
+export const TYPING_WPM = 40 // average typist, used until the speed test measures the user
+/** Minutes saved by dictating instead of typing at `typingWpm` (settings.typingWpm, else 40). */
+export const timeSavedMin = (s: Pick<Stats, 'words' | 'seconds'>, typingWpm?: number): number =>
+  Math.max(0, s.words / (typingWpm || TYPING_WPM) - s.seconds / 60)
+
+export const EMPTY_STATS =(): Stats => ({
   words: 0, seconds: 0, dictations: 0, byDay: {}, fixes: { fillers: 0, corrections: 0, dictionary: 0, spelling: 0, commands: 0 },
   byApp: {}, byCategory: {}, byHour: Array(24).fill(0), longest: 0
 })

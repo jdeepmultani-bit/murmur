@@ -1,0 +1,64 @@
+/* Speed test. Uses T1's tokens; the fallbacks (Apple calm light) only show before styles.css defines them. */
+.speedTest {
+  --st-ease: var(--ease, cubic-bezier(.22, .72, .26, 1));
+  display: grid; gap: 18px; padding: 24px 26px 22px; text-align: left;
+  background: var(--card, #fff); color: var(--text, #19241f);
+  border-radius: var(--r-card, 24px); box-shadow: var(--shadow, 0 1px 2px #1b392209, 0 7px 20px #1b39220a);
+}
+.stHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stSteps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.stSteps li {
+  padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 650; letter-spacing: .01em;
+  color: var(--muted, #52635a); background: var(--field, #eef1ec);
+  transition: background .32s var(--st-ease), color .32s var(--st-ease);
+}
+.stSteps li.past { color: var(--accent, #265947); }
+.stSteps li.on { background: var(--tint, #deece3); color: var(--accent, #265947); }
+
+.stPane { display: grid; gap: 14px; animation: stIn .32s var(--st-ease) both; }
+.stPane h3 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+.stHint { margin: -8px 0 0; font-size: 13px; color: var(--muted, #52635a); }
+
+.stText {
+  margin: 0; padding: 16px 18px; border-radius: 16px; background: var(--field, #eef1ec);
+  font-size: 17px; line-height: 1.6; color: var(--muted, #52635a); user-select: none;
+}
+.stText span { transition: color .28s var(--st-ease); }
+.stText .done { color: var(--text, #19241f); }
+.stText .now { color: var(--accent, #265947); text-decoration: underline 2px; text-underline-offset: 5px; }
+
+.stBox {
+  width: 100%; box-sizing: border-box; resize: none; padding: 14px 16px; border: 0; outline: 0;
+  border-radius: var(--r-ctl, 12px); background: var(--field, #eef1ec); color: var(--text, #19241f);
+  font: inherit; font-size: 15px; line-height: 1.55;
+  box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .28s var(--st-ease), background .28s var(--st-ease);
+}
+.stBox:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent, #265947) 55%, transparent); }
+.stBox::placeholder { color: var(--muted, #52635a); opacity: .75; }
+
+.stBar { height: 4px; border-radius: 999px; background: var(--field, #eef1ec); overflow: hidden; margin-top: -6px; }
+.stBar i { display: block; height: 100%; background: var(--chart, #568674); border-radius: inherit; transform-origin: left; transition: transform .35s var(--st-ease); }
+
+.stActions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.stMiss { margin-right: auto; font-size: 13px; color: var(--muted, #52635a); }
+
+.stNums { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 14px; }
+.stNum {
+  display: grid; align-content: start; gap: 4px; padding: 18px 20px; border-radius: 20px; background: var(--field, #eef1ec);
+  animation: stIn .34s var(--st-ease) both;
+}
+.stNum:nth-child(2) { animation-delay: 48ms; }
+.stNum:nth-child(3) { animation-delay: 96ms; }
+.stNum small { font-size: 12px; font-weight: 650; color: var(--muted, #52635a); }
+.stNum strong { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 44px; font-weight: 700; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stNum em { font-style: normal; font-size: 15px; font-weight: 600; letter-spacing: 0; color: var(--muted, #52635a); }
+.stNum span { font-size: 13px; color: var(--muted, #52635a); }
+.stNum.win { background: var(--hero, #dcebe3); color: var(--hero-ink, #173f30); }
+.stNum.win small, .stNum.win em, .stNum.win span { color: inherit; opacity: .78; }
+.stNum.win em { font-size: 28px; font-weight: 650; }
+.stNote { margin: 0; font-size: 15px; color: var(--text, #19241f); }
+
+@keyframes stIn { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .speedTest *, .speedTest { animation: none !important; transition: none !important; }
+}
