@@ -1,5 +1,6 @@
 import { app, Menu, nativeImage, powerMonitor, session, Tray } from 'electron'
 import fs from 'fs'
+import path from 'path'
 import { type ComboAction } from '../shared/hotkeyMachine'
 import { MODELS, remove as removeModel, userDownloaded } from './models'
 import { groqNotes } from './groq'
@@ -20,6 +21,8 @@ import { armUnload, idleTrim, wakeEngine } from './memory'
 // ---------------------------------------------------------------- lifecycle
 app.commandLine.appendSwitch('disable-background-networking')
 app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2') // network stack in the main process: one process fewer, ~12 MB less in the tray (measured)
+// must be decided before ready, so the setting is read straight from disk (store.load runs later)
+try { if (JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8')).softwareRender) app.disableHardwareAcceleration() } catch { /* first start: defaults */ }
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', (e) => e.preventDefault())

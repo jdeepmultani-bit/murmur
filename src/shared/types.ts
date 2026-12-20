@@ -47,6 +47,7 @@ export interface Settings {
   notesKeys: string[] // meeting notes start/stop
   keepMeetingAudio: boolean // keep each meeting's audio (compressed) in the app folder, for playback
   dock: 'right' | 'left' | 'top' | 'bottom' // screen edge of the bar; it follows the mouse to other screens while idle
+  softwareRender: boolean // no GPU compositing (applies at the next start): ~40 MB less in the tray, ~65 MB after the dashboard was open; transparency/smoothness not yet checked on a real screen
   unloadModelMin: number // free the speech model after this many idle minutes, reloaded on the hotkey (~1.1 s); 0 = keep it loaded
 }
 
@@ -129,6 +130,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notesKeys: ['Ctrl', 'Alt', 'N'],
   keepMeetingAudio: false,
   dock: 'right',
+  softwareRender: false,
   unloadModelMin: 0
 }
 

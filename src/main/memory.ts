@@ -37,12 +37,14 @@ function collect(): void {
 
 const quiet = (): boolean => S.phase === 'idle' && !(S.dash && !S.dash.isDestroyed()) && !db.meetings.some((m) => !m.endedAt)
 
-/** Frees what idle Murmur does not touch: main-process garbage, then the working sets of every Murmur process. */
+/** Frees what idle Murmur does not touch: main-process garbage, then the working sets of the GPU, renderer, utility and
+ * whisper processes. Never the main process: it runs the keyboard hook, and a hook page read back from disk under memory
+ * pressure can miss Windows' hook timeout, which silently removes the hook. */
 export function trimNow(): void {
   const empty = process.platform === 'win32' ? trimmer() : null
   collect()
   if (!empty) return
-  const pids = new Set(app.getAppMetrics().map((m) => m.pid))
+  const pids = new Set(app.getAppMetrics().filter((m) => m.type !== 'Browser').map((m) => m.pid))
   if (engine.pid) pids.add(engine.pid)
   for (const pid of pids) try { empty(pid) } catch { /* process just exited */ }
 }
