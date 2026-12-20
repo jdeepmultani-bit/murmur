@@ -118,7 +118,7 @@ export function autoList(t: string): string {
 }
 
 // no i flag, so the name must really be capitalised ("Hey can you ..." is not "Hey Can,"); a bare greeting word needs its own punctuation
-const GREET = /^((?:[Hh]i|[Hh]ey|[Hh]ello|[Hh]iya|[Dd]ear|[Gg]ood (?:morning|afternoon|evening)|[Mm]orning|[Aa]fternoon)(?: there| all| team| everyone| guys)?(?: (?!I(?!\p{L}))\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)?)?)(?:[,!.]\s*|(?<=(?: there| all| team| everyone| guys| \p{Lu}[\p{L}'’-]*))\s+)(?=\S)/u
+const GREET = /^((?:[Hh]i|[Hh]ey|[Hh]ello|[Hh]iya|[Dd]ear|[Gg]ood (?:[Mm]orning|[Aa]fternoon|[Ee]vening)|[Mm]orning|[Aa]fternoon)(?: there| all| team| everyone| guys)?(?: (?!I(?!\p{L}))\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)?)?)(?:[,!.]\s*|(?<=(?: there| all| team| everyone| guys| \p{Lu}[\p{L}'’-]*))\s+)(?=\S)/u
 const SURE = 'kind regards|best regards|warm regards|regards|best wishes|all the best|yours sincerely|yours truly|sincerely|cheers|best|speak soon|talk soon|take care'
 const SIGN = new RegExp(String.raw`(?:^|(?<=[,.;!?]))\s*\b(${SURE}|many thanks|thanks again|thank you|thanks)\b[,.!]?(?:\s+from)?((?:\s+\p{Lu}[\p{L}'’.-]*){0,3})[.!]?\s*$`, 'iu')
 

@@ -46,7 +46,13 @@ describe('plain sentences stay as said', () => {
     'I\'d like a coffee, please.',
     'The steps are slippery, so be careful.',
     'Oh no, the train is delayed.',
-    'I got the tickets, the snacks were sold out, and we left early.'
+    'I got the tickets, the snacks were sold out, and we left early.',
+    // one word changed from the cases above
+    'We planned Monday, no Tuesday works better.',
+    'She asked if the drive to Leeds was bad. No, it was the traffic.',
+    'Keep Friday and delete that Monday morning.',
+    'There\'ll be almost no wait.',
+    'Expect no wait at the counter.'
   ])('%s', (s) => expect(cleanup(s, o)).toBe(s))
 })
 
@@ -64,6 +70,7 @@ describe('email greeting', () => {
   const e = { ...o, email: true, lists: false }
   it('"Hey can you" is not a greeting', () => expect(cleanup('Hey can you send me the report by Friday.', e)).toBe('Hey can you send me the report by Friday.'))
   it('real greetings still work', () => {
+    expect(cleanup('Good Morning Sam, the deck is ready.', e)).toBe('Good Morning Sam,\n\nThe deck is ready.')
     expect(cleanup('Hi Sam, can you send me the report by Friday? Thanks.', e)).toBe('Hi Sam,\n\nCan you send me the report by Friday?\n\nThanks,')
     expect(cleanup('Hey Priya can you send me the report by Friday? Thanks.', e)).toBe('Hey Priya,\n\nCan you send me the report by Friday?\n\nThanks,')
   })

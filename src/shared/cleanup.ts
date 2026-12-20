@@ -81,7 +81,7 @@ function lastSentenceEnd(s: string): number {
   return idx
 }
 const SCRATCH = /(?<=(?:^|[,.;:!?\n])\s*)[\s,]*\b(?:scratch that|delete that|strike that)\b(?=\s*(?:[,.;:]|$)|\s+(?:I|I'm|I'll|we|let's|let|it|so|now|okay|ok|instead|actually)\b)[\s,.;:!?]*/i // starts its clause and ends it: not "scratch that itch", "please delete that, it's spam", "can you delete that?"
-const FIX = /[\s,]*\b(?:(?<!\b(?:is|was|be|been|there's|it's|had|has|have|with)\s+)no,? wait|wait,? no|sorry,? I meant?(?!\s+(?:to|it)\b)|or rather)\b(?!\s+(?:times?|list|room|period|for|until|till|while|matter|one|way|longer|more|need|idea|doubt|problems?|thanks?)\b)[\s,.;:!?]*/i
+const FIX = /[\s,]*\b(?:(?<!\b(?:is|was|be|been|there's|it's|had|has|have|with)\s+)no,? wait(?!\s*(?:[.!?]|$)|\s+at\b)|wait,? no|sorry,? I meant?(?!\s+(?:to|it)\b)|or rather)\b(?!\s+(?:times?|list|room|period|for|until|till|while|matter|one|way|longer|more|need|idea|doubt|problems?|thanks?)\b)[\s,.;:!?]*/i
 // Softer cues ("I saw a dog. Oh no, a cat."). They are also ordinary speech ("oh no, the server is down"), so they only act when a short replacement lines up with a word already said.
 const FIX_SOFT = /[\s,]*\b(?:oh,? no|no,? no|oh,? sorry|sorry|oops|whoops|actually,? no|I mean)\b[\s,.;:!?]*/gi
 const SOFT_MAX = 4
@@ -239,7 +239,8 @@ function slotFix(t: string, c?: { n: number }): string {
     if (!midSentence && stop && /,/.test(stop[0])) continue // "I emailed Priya. Sorry, Sam, I forgot.": a new sentence must be the whole correction
     // "40, no 40 is too much" / "Monday, no Tuesday was the release": a repeat, or a slot that starts a new clause, is no correction
     if (j >= 0 && norm(rep[0]) === norm(words[j])) continue
-    const carry = !aligned && midSentence && kind !== 'name' && j === words.length - 1 && !/^(?:is|was|are|were|will|would|has|had|have|can|could|should|does|did)$/i.test(rep[1] ?? '')
+    const carry = !aligned && midSentence && kind !== 'name' && j === words.length - 1 && (rep.length === 1 || SLOT_TAIL.has((rep[1] ?? '').toLowerCase()) || /^(?:per|a|an|each|or|and)$/i.test(rep[1] ?? ''))
+    if (/^[\s]*(?:scratch|strike|delete) that/i.test(m[0]) && before.trim() && !/[.!?;:]\s*$/.test(before)) continue // "keep Friday and delete that Monday file": the cue must start its clause
     if (kind === 'name' && stop?.[0] === ',' && !/,\s*$/.test(m[0])) continue // "I emailed John, sorry Dave, I'll do yours next" talks to Dave
     if (j < 0 || (!carry && (rep.length > 3 || (kind === 'name' && rep.length > 1) || (!aligned && !tail.every((w) => SLOT_TAIL.has(w.toLowerCase())))))) continue
     if (c) c.n++
@@ -264,13 +265,15 @@ function itWas(t: string, c?: { n: number }): string {
     let m: RegExpExecArray | null
     while ((m = IT_WAS.exec(t))) {
       // an explicit contrast only: "wasn't X, it was Y", or "no, it was" + a noun or slot ("No, it was fine." / "actually it was worth it" are answers)
-      if (!m[2] && !(/\bno\b/i.test(m[1]) && (/^(?:a|an|the|my|our|your|his|her|their|some|this|that)\s/i.test(m[3]) || slotKind(m[3].split(/\s+/)[0], true)))) continue
       let before = t.slice(0, m.index).replace(/[\s.!?,]+$/, '')
       before = before.replace(/(?:,?\s+(?:and|but|so|then))?\s+I$/i, '') // cut-off "...and I" before the correction
       const end = lastSentenceEnd(before + ' ') + 1
       const sentence = before.slice(end)
       const p = PREP.exec(sentence)
       if (!p) continue
+      // an explicit contrast only: "wasn't X, it was Y", or "no, it was" + the same kind of thing ("the supermarket" -> "a store"); "No, it was fine." / "actually it was worth it" are answers
+      const kindOf = (s: string) => { const w = s.trim().split(/\s+/)[0] ?? ''; return /^(?:a|an|the|my|our|your|his|her|their|some|this|that)$/i.test(w) ? 'det' : slotKind(w, true) }
+      if (!m[2] && !(/\bno\b/i.test(m[1]) && kindOf(m[3]) && kindOf(m[3]) === kindOf(sentence.slice(p[1].length + p[2].length)))) continue
       if (c) c.n++
       const fixed = p[1] + p[2] + ' ' + m[3].trim()
       const after = t.slice(m.index + m[0].length)
