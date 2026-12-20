@@ -8,8 +8,8 @@ import { silentWav } from './stt'
 import { applyVault, scan as scanVault } from './vault'
 import { applyMeetingSettings, notesError, onChunk, removeMeeting, saveToVault, toggleNotes } from './meetings'
 import { captureCombo } from './platform'
-import { checkNow, clearUpdate, currentUpdate, installNow } from './updates'
-import { autoUpdateCheck, engine, groqKey, machine, type Phase, pushState, S, state } from './state'
+import { checkUpdates } from './updates'
+import { engine, groqKey, machine, type Phase, pushState, S, state } from './state'
 import { applySettings, fromOverlay, showDash, toOverlay } from './windows'
 import { applyEngine, runSwitch } from './engine'
 import { armDrag, beginDrag, endDrag } from './drag'
@@ -25,8 +25,7 @@ export function registerIpc(): void {
     if (patch.threads) engine.setThreads(db.settings.threads)
     if ('vaultSync' in patch || 'vaultPath' in patch) applyVault()
     if ('meetingDetect' in patch) applyMeetingSettings()
-    if (patch.checkUpdates) void autoUpdateCheck()
-    if (patch.checkUpdates === false) clearUpdate()
+    if (patch.checkUpdates) void checkUpdates()
     applySettings(db.settings)
     pushState()
   })
@@ -68,12 +67,9 @@ export function registerIpc(): void {
   ipcMain.handle('win:minimise', () => S.dash?.minimize())
   ipcMain.handle('win:close', () => S.dash?.hide())
   ipcMain.handle('open:url', (_e, url: string) => {
-    if (['ms-settings:privacy-microphone', 'https://console.groq.com/keys', 'https://console.groq.com/settings/limits', currentUpdate()?.url].includes(url) && typeof url === 'string') void shell.openExternal(url)
+    if (['ms-settings:privacy-microphone', 'https://console.groq.com/keys', 'https://console.groq.com/settings/limits'].includes(url) && typeof url === 'string') void shell.openExternal(url)
   })
-  ipcMain.handle('update:check', async () => {
-    return { ok: await checkNow() }
-  })
-  ipcMain.handle('update:install', () => installNow())
+  ipcMain.handle('update:check', () => checkUpdates(true))
   ipcMain.handle('dictate:toggle', () => (S.phase === 'idle' ? start(true) : stop()))
   ipcMain.handle('dictate:stop', () => stop())
   ipcMain.handle('dictate:cancel', () => cancel())

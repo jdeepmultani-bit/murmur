@@ -70,7 +70,7 @@ export interface AppState {
   stats: Stats
   platform: string
   hasFailed: boolean
-  update: { version: string; url: string; state: 'available' | 'downloading' | 'installing' | 'error'; pct: number; error?: string } | null // newer release on GitHub
+  version: string // this build
   vault: VaultState
   meetings: Meeting[]
 }

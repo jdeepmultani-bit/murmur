@@ -6,7 +6,6 @@ import { modelPath } from './models'
 import { type AppState } from '../shared/types'
 import { db } from './store'
 import { WhisperEngine } from './stt'
-import { checkNow, currentUpdate } from './updates'
 import { type Dock } from '../shared/placement'
 
 const vendor = (...p: string[]) => app.isPackaged ? path.join(process.resourcesPath, ...p) : path.join(__dirname, '../../vendor', ...p)
@@ -68,7 +67,6 @@ export const S = {
   // setup mic test: this session runs the real pipeline but returns the text to the wizard instead of pasting it
   testSession: null as { id: number; done: (r: { text?: string; error?: string }) => void } | null, // segments transcribed while the user is still speaking
   lostKeyCheck: undefined as NodeJS.Timeout | undefined,
-  lastUpdateCheck: 0,
   lastDisplay: -1,
   drag: null as { timer: NodeJS.Timeout; timeout: NodeJS.Timeout; targets: BrowserWindow | null; display: number; edge: Dock } | null
 }
@@ -79,15 +77,7 @@ export const combos = new ComboMachine()
 // ---------------------------------------------------------------- state + settings
 export function state(): AppState {
   S.setup.models = { turbo: !!modelPath('turbo', bundled), small: !!modelPath('small', bundled) }
-  return { settings: { ...db.settings, groqKey: db.settings.groqKey ? 'set' : '' }, setup: S.setup, engine: engine.status, history: db.history, stats: db.stats, platform: process.platform, hasFailed: !!S.failed, update: currentUpdate(), vault: db.vault, meetings: db.meetings }
+  return { settings: { ...db.settings, groqKey: db.settings.groqKey ? 'set' : '' }, setup: S.setup, engine: engine.status, history: db.history, stats: db.stats, platform: process.platform, hasFailed: !!S.failed, version: app.getVersion(), vault: db.vault, meetings: db.meetings }
 }
 export const pushState = () => S.dash?.webContents.send('state', state())
-export async function autoUpdateCheck(): Promise<void> {
-  if (db.settings.checkUpdates) await checkNow()
-}
-// opening the window also looks for an update (at most every 10 minutes), so the button is there whenever you look
-export function checkOnOpen(): void {
-  if (!db.settings.checkUpdates || Date.now() - S.lastUpdateCheck < 10 * 60_000) return
-  S.lastUpdateCheck = Date.now()
-  void checkNow()
-}
+export function checkOnOpen(): void {} // kept for windows.ts; updates no longer check on dashboard open
