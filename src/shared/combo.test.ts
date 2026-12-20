@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ComboMachine, HotkeyMachine } from './hotkeyMachine'
+import { ComboMachine, HotkeyMachine, hookLooksDead } from './hotkeyMachine'
 
 describe('ComboMachine', () => {
   const m = () => new ComboMachine(['Ctrl', 'Meta'], ['Ctrl', 'Alt'])
@@ -86,4 +86,11 @@ describe('HotkeyMachine short taps', () => {
     expect(p.triggerDown(300)).toBe('start')
     expect(p.triggerUp(700)).toBe('stop')
   })
+})
+
+describe('hookLooksDead', () => {
+  it('flags a hook that missed recent input', () => expect(hookLooksDead(500, 8000)).toBe(true))
+  it('ignores a live hook', () => expect(hookLooksDead(500, 600)).toBe(false))
+  it('ignores an idle PC', () => expect(hookLooksDead(60_000, 90_000)).toBe(false))
+  it('ignores a failed OS read', () => expect(hookLooksDead(Infinity, 90_000)).toBe(false))
 })

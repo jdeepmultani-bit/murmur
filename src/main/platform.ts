@@ -5,9 +5,9 @@ import koffi from 'koffi'
 import { sleep } from './stt'
 import { uIOhook, UiohookKey } from 'uiohook-napi'
 import { hasSubjectBox } from '../shared/appCategory'
-import type { ComboAction, ComboMachine, HotkeyAction, HotkeyMachine } from '../shared/hotkeyMachine'
+import { hookLooksDead, type ComboAction, type ComboMachine, type HotkeyAction, type HotkeyMachine } from '../shared/hotkeyMachine'
 
-type Native = { foreground: () => string; title: () => string; noop: () => void; down: (vk: number) => boolean; windows: () => { title: string; exe: string }[] }
+type Native = { foreground: () => string; title: () => string; noop: () => void; down: (vk: number) => boolean; windows: () => { title: string; exe: string }[]; idleMs: () => number }
 let native: Native | null | undefined
 function win32(): Native | null {
   if (native !== undefined) return native
@@ -25,6 +25,9 @@ function win32(): Native | null {
     const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void* h, void* buf, int max)')
     const GetAsyncKeyState = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)')
     const keybd_event = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)')
+    koffi.struct('LASTINPUTINFO', { cbSize: 'uint32_t', dwTime: 'uint32_t' })
+    const GetLastInputInfo = user32.func('bool __stdcall GetLastInputInfo(_Inout_ LASTINPUTINFO* p)')
+    const GetTickCount = kernel32.func('uint32_t __stdcall GetTickCount()')
     const exeOf = (hwnd: unknown): string => {
       const pid = [0]
       GetWindowThreadProcessId(hwnd, pid)
@@ -53,6 +56,10 @@ function win32(): Native | null {
       // an unassigned virtual key (0xE8): Windows then treats the Win key as part of a shortcut and does not open Start on release
       noop: () => (keybd_event(0xe8, 0, 0, 0), keybd_event(0xe8, 0, 2, 0)),
       down: (vk) => (GetAsyncKeyState(vk) & 0x8000) !== 0,
+      idleMs: () => {
+        const li = { cbSize: 8, dwTime: 0 }
+        return GetLastInputInfo(li) ? (GetTickCount() - li.dwTime) >>> 0 : Infinity
+      },
       windows: () => {
         const out: { title: string; exe: string }[] = []
         const buf = Buffer.alloc(1024)
@@ -214,7 +221,21 @@ export function startKeyHook(
     if (a) on(a)
   })
   uIOhook.on('mousedown', () => (lastInput = Date.now()))
+  uIOhook.on('input', () => (hookSeen = Date.now()))
   uIOhook.start()
+}
+let hookSeen = Date.now() // last event of any kind (mouse moves too) the hook delivered
+
+/** Windows silently removes a low-level key hook whose callback is late (PC under heavy load): keys then do nothing until Murmur restarts. Restarts the hook when Windows saw input it did not. */
+export function watchKeyHook(onRestart: () => void): void {
+  if (process.platform !== 'win32' || !win32()) return
+  setInterval(() => {
+    if (!hookLooksDead(native!.idleMs(), Date.now() - hookSeen)) return
+    uIOhook.stop()
+    uIOhook.start()
+    hookSeen = Date.now()
+    onRestart()
+  }, 2000).unref()
 }
 
 export const stopKeyHook = (): void => uIOhook.stop()

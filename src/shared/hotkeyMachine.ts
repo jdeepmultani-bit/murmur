@@ -4,6 +4,8 @@
 export type HotkeyAction = 'start' | 'stop' | 'cancel' | 'handsfree' | 'prime' | null
 
 /** A first tap opens the mic early, except on CapsLock: every normal CapsLock press would open the mic (and drop Bluetooth headsets to call audio). */
+/** Windows saw recent input (keys, mouse moves) that the key hook missed for 3 s: the hook was dropped. */
+export const hookLooksDead = (osIdleMs: number, hookIdleMs: number): boolean => osIdleMs < 5000 && hookIdleMs > osIdleMs + 3000
 export const primesMic = (triggerKey: string): boolean => triggerKey !== 'CapsLock'
 
 export class HotkeyMachine {

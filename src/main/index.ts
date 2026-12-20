@@ -7,10 +7,10 @@ import { groqNotes } from './groq'
 import { db, load, loadLater, saveSettings } from './store'
 import { applyVault, stopVault } from './vault'
 import { initMeetings, stopMeetings } from './meetings'
-import { foregroundApp, setOnEscape, startKeyHook, stopKeyHook } from './platform'
+import { foregroundApp, setOnEscape, startKeyHook, stopKeyHook, watchKeyHook } from './platform'
 import { allowedUrl } from './net'
 import { initUpdates } from './updates'
-import { bundled, combos, curModel, engine, groqKey, machine, pushState, refreshGpu, res, S, useLocal } from './state'
+import { bundled, combos, curModel, engine, groqKey, machine, overlayLog, pushState, refreshGpu, res, S, useLocal } from './state'
 import { buildTrayMenu, createOverlay, isOverlay, showDash, toOverlay, watchDisplays } from './windows'
 import { endDrag } from './drag'
 import { registerIpc } from './ipc'
@@ -64,6 +64,7 @@ else {
       else if (a === 'handsfree') toOverlay('handsfree')
       else if (a === 'prime') prime()
     }, onCombo)
+    watchKeyHook(() => (overlayLog('key hook restarted (it had stopped getting keys)'), S.phase === 'idle' && forgetKeys()))
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = (st) => (pushState(), st.state === 'ready' && (idleTrim(), armUnload()))
     const logTime = engine.onTime
