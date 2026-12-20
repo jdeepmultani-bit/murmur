@@ -25,18 +25,29 @@ export const db = {
   history: [] as HistoryItem[],
   stats: EMPTY_STATS() as Stats,
   vault: { terms: [], syncedAt: 0, files: 0, scanning: false } as VaultState,
-  meetings: [] as Meeting[]
+  meetings: [] as Meeting[],
+  gpu: null as { gpu: string; strong: boolean } | null
 }
 
 export function load(): void {
   fs.mkdirSync(app.getPath('userData'), { recursive: true })
   db.settings = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>('settings.json', {}) }
-  db.history = readJson('history.json', [])
   db.stats = migrateStats(readJson<Partial<Stats>>('stats.json', {}))
   db.vault = { ...db.vault, ...readJson<Partial<VaultState>>('vault-terms.json', {}), scanning: false }
   fs.rmSync(file('secrets.bin'), { force: true }) // legacy cloud keys: nothing is stored any more
+  db.gpu = readJson('gpu.json', null)
+}
+
+/** The disk reads dictation does not need: run after the keyboard hook and overlay are up. */
+export function loadLater(): void {
+  db.history = readJson('history.json', [])
   loadMeetings()
   prune()
+}
+
+export function saveGpu(g: { gpu: string; strong: boolean }): void {
+  db.gpu = g
+  writeJson('gpu.json', g)
 }
 
 export function saveSettings(patch: Partial<Settings>): void {

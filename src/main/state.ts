@@ -2,9 +2,9 @@ import { app, safeStorage, type BrowserWindow, type Tray } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import { ComboMachine, HotkeyMachine } from '../shared/hotkeyMachine'
-import { modelPath } from './models'
+import { detectGpu, modelPath } from './models'
 import { type AppState } from '../shared/types'
-import { db } from './store'
+import { db, saveGpu } from './store'
 import { WhisperEngine } from './stt'
 import { checkNow, currentUpdate } from './updates'
 import { type Dock } from '../shared/placement'
@@ -81,7 +81,9 @@ export function state(): AppState {
   S.setup.models = { turbo: !!modelPath('turbo', bundled), small: !!modelPath('small', bundled) }
   return { settings: { ...db.settings, groqKey: db.settings.groqKey ? 'set' : '' }, setup: S.setup, engine: engine.status, history: db.history, stats: db.stats, platform: process.platform, hasFailed: !!S.failed, update: currentUpdate(), vault: db.vault, meetings: db.meetings }
 }
-export const pushState = () => S.dash?.webContents.send('state', state())
+export const pushState = () => { if (S.dash && !S.dash.isDestroyed() && !S.dash.webContents.isDestroyed()) S.dash.webContents.send('state', state()) }
+/** Looks at the graphics card (PowerShell, ~1 s), caches it for the next start, shows it. */
+export const refreshGpu = () => detectGpu().then((g) => (saveGpu(g), (S.setup = { ...S.setup, gpu: g.gpu, strongGpu: g.strong }), pushState()))
 export async function autoUpdateCheck(): Promise<void> {
   if (db.settings.checkUpdates) await checkNow()
 }

@@ -17,6 +17,7 @@ export interface MeetingDeps {
   toOverlay: (cmd: string, payload?: Record<string, unknown>) => void
   push: () => void
   isOverlay: (frame: WebFrameMain | null) => boolean // only the overlay recorder may capture system audio
+  onEnd?: () => void // meeting closed
   aiNotes?: (transcript: string) => Promise<{ summary: string[]; actions: string[]; decisions: string[]; questions: string[] } | null> // optional Groq notes
 }
 
@@ -59,6 +60,7 @@ function finish(id: string): void {
   m.summary = summarise(m.transcript, db.vault.terms)
   saveMeeting(m)
   live = null
+  deps.onEnd?.()
   deps.push()
   // Groq's shorter notes replace the offline ones a moment later; the offline ones stay if Groq is off, slow or fails
   void deps.aiNotes?.(m.transcript.map((l) => l.text).join(' ')).then((ai) => {

@@ -4,7 +4,7 @@ import { displayAt, dockBounds, onAnyDisplay, type Disp } from '../shared/placem
 import { db, saveSettings } from './store'
 import { setNotesShortcut } from './meetings'
 import type { Settings } from '../shared/types'
-import { checkOnOpen, combos, machine, overlayLog, pushState, res, S } from './state'
+import { checkOnOpen, combos, machine, overlayLog, pushState, refreshGpu, res, S } from './state'
 import { releaseHold } from './dictation'
 
 export const toOverlay = (cmd: string, payload: Record<string, unknown> = {}) => S.overlay?.webContents.send('cmd', { cmd, ...payload })
@@ -37,18 +37,16 @@ const webPrefs = { preload: path.join(__dirname, '../preload/index.js'), context
 
 export function showDash(page = ''): void {
   checkOnOpen()
-  if (!S.dash) {
-    S.dash = new BrowserWindow({
+  if (page === 'settings') void refreshGpu() // engine settings: the graphics card may have changed since the cached look
+  if (!S.dash || S.dash.isDestroyed()) {
+    const w = (S.dash = new BrowserWindow({
       width: 1120, height: 740, minWidth: 900, minHeight: 600, show: false, frame: false,
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#0c0b10' : '#f7f6f9', title: 'Murmur', icon: res('icon.png'),
       webPreferences: webPrefs
-    })
-    loadPage(S.dash, 'index', page)
-    S.dash.once('ready-to-show', () => S.dash?.show())
-    S.dash.on('close', (e) => {
-      if (!S.quitting) (e.preventDefault(), S.dash?.hide())
-    })
-    S.dash.on('closed', () => (S.dash = null))
+    }))
+    loadPage(w, 'index', page)
+    w.once('ready-to-show', () => w.show())
+    w.on('closed', () => { if (S.dash === w) S.dash = null }) // closing frees the window's renderer memory; opening makes a new one
     return
   }
   if (page) S.dash.webContents.send('navigate', page)
@@ -59,7 +57,7 @@ export function showDash(page = ''): void {
 // The line: docked at the middle of the chosen edge of the monitor under the cursor, in every phase (also while recording).
 // Topmost is native (WS_EX_TOPMOST via 'screen-saver' level) and re-asserted after every move, display change and re-creation. It never takes focus.
 let placeTimer: NodeJS.Timeout | undefined
-// cached: the follow poll runs every 30 ms; refreshed on every display change
+// cached: the follow poll runs up to every 30 ms; refreshed on every display change
 let displays: Disp[] | null = null
 export const allDisplays = (): Disp[] => (displays ??= screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea })))
 function overlayBounds(): Electron.Rectangle {
@@ -125,7 +123,7 @@ export function createOverlay(): void {
   })
 }
 
-/** One-time watchers: display changes, and following the cursor to another monitor (400 ms poll, moves only when the monitor changes). */
+/** One-time watchers: display changes, and following the cursor to another monitor (250 ms poll when idle, 30 ms while dictating). */
 export function watchDisplays(): void {
   const replace = () => ((displays = null), placeOverlay())
   screen.on('display-metrics-changed', replace)
@@ -136,11 +134,11 @@ export function watchDisplays(): void {
     if (S.overlay && !onAnyDisplay(S.overlay.getBounds(), allDisplays())) placeOverlay(true)
     else replace()
   })
-  setInterval(() => {
-    if (!S.overlay || S.drag) return
-    const id = displayAt(allDisplays(), screen.getCursorScreenPoint()).id
-    if (id !== S.lastDisplay) placeOverlay(true)
-  }, 30) // fast enough to feel instant when the cursor crosses monitors; only moves when the monitor changes
+  const follow = (): void => {
+    if (S.overlay && !S.drag && displayAt(allDisplays(), screen.getCursorScreenPoint()).id !== S.lastDisplay) placeOverlay(true)
+    setTimeout(follow, S.phase === 'idle' ? 250 : 30) // fast only while dictating, so the line keeps up with the cursor; idle just needs to catch up
+  }
+  follow()
 }
 
 export function buildTrayMenu(): void {

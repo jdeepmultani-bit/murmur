@@ -15,6 +15,12 @@ export const notesTranscribe = (a: Uint8Array, o: { language: string; vocabulary
   return S.notesEngine.transcribe(a, 'audio/wav', o)
 }
 
+/** Frees the notes engine's memory; the next meeting chunk starts it again. */
+export function stopNotesEngine(): void {
+  S.notesEngine?.stop()
+  S.notesEngine = null
+}
+
 // ---------------------------------------------------------------- engine switching
 const PHRASE = ['quick', 'brown', 'fox', 'jumps', 'lazy', 'dog']
 /** Real speech check: the bundled phrase must come back with most of its words. */
@@ -62,8 +68,7 @@ export function runSwitch(t: Target): Promise<void> {
     },
     activate: (x) => {
       saveSettings(x.model ? { engineMode: x.mode, localModel: x.model } : { engineMode: x.mode })
-      S.notesEngine?.stop() // holds the old model file open; the next meeting chunk starts it on the new one
-      S.notesEngine = null
+      stopNotesEngine() // holds the old model file open
       applyEngine()
       applySettings(db.settings)
     },

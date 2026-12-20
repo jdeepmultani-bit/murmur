@@ -1,19 +1,19 @@
 import { app, Menu, nativeImage, powerMonitor, session, Tray } from 'electron'
 import fs from 'fs'
 import { type ComboAction } from '../shared/hotkeyMachine'
-import { detectGpu, MODELS, remove as removeModel, userDownloaded } from './models'
+import { MODELS, remove as removeModel, userDownloaded } from './models'
 import { groqNotes } from './groq'
-import { db, load, saveSettings } from './store'
+import { db, load, loadLater, saveSettings } from './store'
 import { applyVault, stopVault } from './vault'
 import { initMeetings, stopMeetings } from './meetings'
 import { foregroundApp, setOnEscape, startKeyHook, stopKeyHook } from './platform'
 import { allowedUrl } from './net'
 import { checkNow, initUpdates } from './updates'
-import { autoUpdateCheck, bundled, combos, curModel, engine, groqKey, machine, pushState, res, S, useLocal } from './state'
+import { autoUpdateCheck, bundled, combos, curModel, engine, groqKey, machine, pushState, refreshGpu, res, S, useLocal } from './state'
 import { buildTrayMenu, createOverlay, isOverlay, showDash, toOverlay, watchDisplays } from './windows'
 import { endDrag } from './drag'
 import { registerIpc } from './ipc'
-import { applyEngine, notesTranscribe } from './engine'
+import { applyEngine, notesTranscribe, stopNotesEngine } from './engine'
 import { cancel, processAudio, ptt, releaseHold, start, stop } from './dictation'
 
 // ---------------------------------------------------------------- lifecycle
@@ -38,33 +38,9 @@ else {
       if (!ok) { S.blockedRequests++; console.log('[murmur:net] blocked', d.url.slice(0, 80)) }
       cb({ cancel: !ok })
     })
-    engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
-    engine.onStatus = () => pushState()
-    initUpdates(pushState)
-    // start with Windows is on by default; installs from before that default get it switched on once
-    if (!db.settings.loginDefaulted) saveSettings({ launchAtLogin: true, loginDefaulted: true })
-    // look for an update just after launch and show the button; if there is no internet yet, try again every 15 seconds until GitHub answers
-    const launchCheck = async (): Promise<void> => { if (db.settings.checkUpdates) { S.lastUpdateCheck = Date.now(); if (!(await checkNow())) setTimeout(() => void launchCheck(), 15_000) } }
-    setTimeout(() => void launchCheck(), 2_000)
-    setInterval(() => void autoUpdateCheck(), 24 * 3600_000)
-    // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk
-    if (userDownloaded('turbo') && fs.existsSync(bundled(MODELS.turbo.file)) && fs.statSync(bundled(MODELS.turbo.file)).size === MODELS.turbo.bytes) {
-      try { removeModel('turbo') } catch { /* in use elsewhere: try again next start */ }
-    }
-    applyEngine()
-    if (db.settings.onboarded && useLocal() && !curModel()) showDash('settings') // model missing (e.g. after an update): the engine card offers the download
-    void detectGpu().then((g) => ((S.setup = { ...S.setup, gpu: g.gpu, strongGpu: g.strong }), pushState()))
-    applyVault(pushState)
-    initMeetings({ transcribe: notesTranscribe, vocabulary: () => [], dictating: () => S.phase !== 'idle', toOverlay, push: pushState, isOverlay, aiNotes: async (t) => { const k = groqKey(); return db.settings.groqFormat && k ? groqNotes(t, k) : null } })
-    registerIpc()
+    // keyboard hook and overlay first: dictation is usable before anything else is loaded
     createOverlay()
     watchDisplays()
-    setOnEscape(() => endDrag(false))
-    S.tray = new Tray(nativeImage.createFromPath(res('tray.png')))
-    S.tray.on('click', () => showDash())
-    buildTrayMenu()
-    if (!process.argv.includes('--hidden') || !db.settings.onboarded) showDash()
-
     const onCombo = (a: ComboAction): void => {
       if (a === 'toggle') return S.phase === 'idle' ? start(true) : S.phase === 'recording' ? stop() : undefined
       ptt.on(a) // waits 150 ms: Ctrl+Alt is also the start of shortcuts like Ctrl+Alt+N or AltGr letters, which must not open the mic
@@ -80,6 +56,32 @@ else {
       else if (a === 'cancel') cancel()
       else if (a === 'handsfree') toOverlay('handsfree')
     }, onCombo)
+    engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
+    engine.onStatus = () => pushState()
+    initUpdates(pushState)
+    // start with Windows is on by default; installs from before that default get it switched on once
+    if (!db.settings.loginDefaulted) saveSettings({ launchAtLogin: true, loginDefaulted: true })
+    // look for an update just after launch and show the button; if there is no internet yet, try again every 15 seconds until GitHub answers
+    const launchCheck = async (): Promise<void> => { if (db.settings.checkUpdates) { S.lastUpdateCheck = Date.now(); if (!(await checkNow())) setTimeout(() => void launchCheck(), 15_000) } }
+    setTimeout(() => void launchCheck(), 2_000)
+    setInterval(() => void autoUpdateCheck(), 24 * 3600_000)
+    // the GPU model now ships with the app: a downloaded duplicate from 1.1.0 is 574 MB of wasted disk
+    if (userDownloaded('turbo') && fs.existsSync(bundled(MODELS.turbo.file)) && fs.statSync(bundled(MODELS.turbo.file)).size === MODELS.turbo.bytes) {
+      try { removeModel('turbo') } catch { /* in use elsewhere: try again next start */ }
+    }
+    applyEngine()
+    if (db.settings.onboarded && useLocal() && !curModel()) showDash('settings') // model missing (e.g. after an update): the engine card offers the download
+    if (db.gpu) S.setup = { ...S.setup, gpu: db.gpu.gpu, strongGpu: db.gpu.strong }
+    else void refreshGpu()
+    setImmediate(() => (loadLater(), pushState())) // history + meetings: sync disk reads, not needed to dictate
+    applyVault(pushState)
+    initMeetings({ transcribe: notesTranscribe, vocabulary: () => [], dictating: () => S.phase !== 'idle', toOverlay, push: pushState, onEnd: stopNotesEngine, isOverlay, aiNotes: async (t) => { const k = groqKey(); return db.settings.groqFormat && k ? groqNotes(t, k) : null } })
+    registerIpc()
+    setOnEscape(() => endDrag(false))
+    S.tray = new Tray(nativeImage.createFromPath(res('tray.png')))
+    S.tray.on('click', () => showDash())
+    buildTrayMenu()
+    if (!process.argv.includes('--hidden') || !db.settings.onboarded) showDash()
 
     // dev-only end-to-end hook: feeds a recorded file through the real pipeline into the focused app
     const testAudio = process.env.MURMUR_TEST_AUDIO
