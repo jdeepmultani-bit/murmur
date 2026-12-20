@@ -1,6 +1,6 @@
 // Deterministic meeting notes: extractive summary, action items, decisions, questions, key terms, Markdown. No AI, same input => same output.
 import { dayStr } from './insights'
-import type { ActionItem, Meeting, MeetingLine, NotesSummary } from './types'
+import type { ActionItem, Meeting, MeetingLine, MeetingTopic, NotesSummary } from './types'
 
 /** Code-unit order: unlike localeCompare it never depends on the machine's ICU data or locale. */
 export const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -10,16 +10,16 @@ const STOP = new Set(
 )
 const NUM = /\d/
 const CAP = /(?<!^)(?<![.!?]\s)\b[A-Z][a-z]{2,}/
-const ACTION = [
-  /\b(i('| wi)ll|we('| wi)ll|let me|i can take|i'm going to|i am going to)\b/i,
-  /\b(we|you|i) (need|have|should|must|ought) to\b/i,
-  /\b(can|could|would) you (please )?\w+/i,
-  /\baction item|to-?do|follow[- ]?up|next steps?|take (the )?(lead|ownership)|send (me|over|out)|circle back\b/i
-]
+// An action needs a first-person commitment, a direct request, or "Name will", followed by a verb and an object (the last capture group is the verb).
+const COMMIT = /\b(?:i(?:'| wi)ll|we(?:'| wi)ll|i'm going to|i am going to|let me|i can take|(?:we|you|i) (?:need|have|should|must) to)\s+(\w+)\s+\S/i
+const REQUEST = /\b(?:can|could|would) you (?:please )?(\w+)\s+\S/i
+const NAMED = /^([A-Z][a-z]{2,})\s+(?:will|can|to|should|needs? to|is going to)\s+(\w+)\s+\S/
+const WEAK_VERB = new Set(['show', 'see', 'say', 'tell', 'look', 'try', 'think', 'be', 'go', 'come', 'mean', 'know', 'just', 'also', 'not', 'probably', 'talk', 'hear', 'explain'])
+const CHATTER = /\b(i think|maybe|i guess|kind of|sort of|anyway|you know|i don't know|i mean)\b/i
+const SMALLTALK = /^(?:thanks|thank you|hi|hello|hey|good (?:morning|afternoon|evening)|welcome|sorry|can you hear|you're on mute|let's get started|shall we)\b|\b(?:weather|commute|weekend|how are you)\b/i
 const DEADLINE = /\b(by|before|until|on|this|next)\s+(mon|tues|wednes|thurs|fri|satur|sun)day|by (eod|eow|tomorrow|tonight|end of (the )?(day|week|month))|\bby \d{1,2}(st|nd|rd|th)?\b/i
 const DECISION = /\b(we (agreed|decided|settled)|(let's|let us) (go with|do|use)|the decision is|decided to|we're going (with|to)|approved|sign(ed)? off)\b/i
 const QUESTION_START = /^(who|what|when|where|why|how|can|could|should|do|does|is|are)\b/i
-const OWNER = /^([A-Z][a-z]{2,})\s+(will|can|to|should|needs? to|is going to)\b/
 
 const tokens = (s: string) => (s.toLowerCase().match(/[a-z']+/g) ?? []).filter((w) => w.length > 2 && !STOP.has(w))
 const wc = (s: string) => (s.match(/\S+/g) ?? []).length
@@ -55,7 +55,7 @@ export function summarise(lines: MeetingLine[], boost: string[] = []): NotesSumm
 
   const scores = sents.map((s, i) => {
     const t = toks[i]
-    if (!t.length) return 0
+    if (!t.length || SMALLTALK.test(sents[i])) return 0
     const tf = new Map<string, number>()
     for (const w of t) tf.set(w, (tf.get(w) ?? 0) + 1)
     let sc = 0
@@ -66,7 +66,7 @@ export function summarise(lines: MeetingLine[], boost: string[] = []): NotesSumm
     return sc
   })
 
-  const k = Math.min(5, Math.max(3, Math.ceil(N * 0.05)))
+  const k = Math.min(4, Math.max(2, Math.ceil(N * 0.05)))
   const chosen: number[] = []
   const jac = (a: number, b: number) => {
     const A = new Set(toks[a]), B = new Set(toks[b])
@@ -86,11 +86,12 @@ export function summarise(lines: MeetingLine[], boost: string[] = []): NotesSumm
   const questions: string[] = []
   sents.forEach((s, i) => {
     const text = brief(s)
-    const request = ACTION[2].test(s)
-    if ((request || (!s.endsWith('?') && (ACTION.some((r) => r.test(s)) || OWNER.test(s))))) {
+    const request = REQUEST.exec(s)
+    const named = NAMED.exec(s)
+    const m = [request, !s.endsWith('?') ? COMMIT.exec(s) : null, !s.endsWith('?') ? named : null].find((x) => x && !WEAK_VERB.has(x[x.length - 1].toLowerCase()))
+    if (m && wc(s) >= 5 && wc(s) <= 28 && !CHATTER.test(s)) {
       const item: ActionItem = { text }
-      const o = OWNER.exec(s)
-      if (o) item.owner = o[1]
+      if (named && !STOP.has(named[1].toLowerCase())) item.owner = named[1]
       const d = DEADLINE.exec(s)
       if (d) item.due = d[0]
       actions.push(item)
@@ -110,7 +111,7 @@ export function summarise(lines: MeetingLine[], boost: string[] = []): NotesSumm
   return {
     summary: chosen.map((i) => brief(sents[i], 20)),
     // an action with a deadline is likelier real: list those first, keep spoken order inside each group
-    actions: [...actions.filter((a) => a.due), ...actions.filter((a) => !a.due)].slice(0, 6),
+    actions: [...actions.filter((a) => a.due), ...actions.filter((a) => !a.due)].slice(0, 5),
     decisions: decisions.slice(0, 4),
     questions: questions.slice(0, 4),
     terms
@@ -142,17 +143,18 @@ export function notesMarkdown(m: Meeting): string {
     '## Summary',
     list(sm.summary),
     '',
+    ...(m.topics?.length ? ['## Topics', ...m.topics.map((t) => `### ${t.title} (${stamp(t.from)}-${stamp(t.to)})\n${t.points.map((p) => `- ${p}`).join('\n')}`), ''] : []),
     '## Decisions',
     list(sm.decisions),
     '',
     '## Action items',
-    sm.actions.length ? sm.actions.map((a) => `- [ ] ${a.text}${a.owner || a.due ? ` (${[a.owner, a.due].filter(Boolean).join(', ')})` : ''}`).join('\n') : '_None noted._',
+    sm.actions.length ? sm.actions.map((a) => `- [${a.done ? 'x' : ' '}] ${a.text}${a.owner || a.due ? ` (${[a.owner, a.due].filter(Boolean).join(', ')})` : ''}`).join('\n') : '_None noted._',
     '',
     '## Open questions',
     list(sm.questions),
     '',
     '## Transcript',
-    ...m.transcript.map((l) => `**[${stamp(l.t)}]** ${l.text}`),
+    ...m.transcript.map((l) => `**[${stamp(l.t)}]** ${l.speaker ? `${speakerLabel(m, l)}: ` : ''}${l.text}`),
     ''
   ].join('\n')
 }
@@ -177,4 +179,86 @@ export function silenceCut(x: Float32Array, rate: number, minSec = 20, maxSec = 
     if (e < bestE) (bestE = e, (best = s + (win >> 1)))
   }
   return best
+}
+
+/** Who a line is attributed to: the mic is always Me; call audio takes the AI's name only when it found exactly one. */
+export function speakerLabel(m: Meeting, l: MeetingLine): string {
+  if (l.speaker !== 'them') return 'Me'
+  const names = Object.values(m.speakers ?? {})
+  return names.length === 1 ? names[0] : 'Them'
+}
+
+/** The mic can pick up the speakers: a 'me' line whose words were mostly heard on the call audio around the same time is an echo. */
+export function dropEchoes(lines: MeetingLine[]): MeetingLine[] {
+  const them = lines.filter((l) => l.speaker === 'them')
+  return lines.filter((l) => {
+    const mine = tokens(l.text)
+    if (l.speaker !== 'me' || mine.length < 3) return true
+    const heard = new Set(them.filter((x) => Math.abs(x.t - l.t) < 13000).flatMap((x) => tokens(x.text)))
+    return mine.filter((w) => heard.has(w)).length / mine.length < 0.6
+  })
+}
+
+/** One line per utterance, "mm:ss M|T text", consecutive same-speaker lines merged: the cheapest form to send to a model. */
+export function compactTranscript(lines: MeetingLine[]): string {
+  const out: { t: number; who: string; text: string }[] = []
+  for (const l of lines) {
+    const who = l.speaker === 'them' ? 'T' : 'M'
+    const last = out[out.length - 1]
+    if (last?.who === who) last.text += ' ' + l.text.trim()
+    else out.push({ t: l.t, who, text: l.text.trim() })
+  }
+  return out.map((o) => `${stamp(o.t)} ${o.who} ${o.text}`).join('\n')
+}
+
+export interface AiNotes { title: string; summary: string[]; topics: MeetingTopic[]; actions: ActionItem[]; speakers: Record<string, string> }
+
+const strs = (v: unknown, n: number, len = 200): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().slice(0, len)).slice(0, n) : [])
+const clock = (v: unknown): number => {
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v * 1000 : 0
+  const p = String(v ?? '').split(':').map(Number)
+  return p.length > 3 || p.some((x) => !Number.isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0) * 1000
+}
+
+/** Model reply -> notes, or null when it is not usable JSON with a summary (caller then keeps the offline notes). */
+export function parseAiNotes(raw: string): AiNotes | null {
+  const x = raw.replace(/<think>[\s\S]*?<\/think>/g, '')
+  const a = x.indexOf('{'), b = x.lastIndexOf('}')
+  if (a < 0 || b <= a) return null
+  let j: Record<string, unknown>
+  try { j = JSON.parse(x.slice(a, b + 1)) } catch { return null }
+  if (!j || typeof j !== 'object') return null
+  const rec = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((o): o is Record<string, unknown> => !!o && typeof o === 'object') : [])
+  const topics = rec(j.topics).flatMap((o) => (typeof o.title === 'string' && o.title.trim() ? [{ title: o.title.trim().slice(0, 100), from: clock(o.from), to: clock(o.to), points: strs(o.points, 5) }] : [])).slice(0, 8)
+  const actions = rec(j.actions).flatMap((o) => (typeof o.text === 'string' && o.text.trim() ? [{ text: o.text.trim().slice(0, 200), ...(typeof o.owner === 'string' && o.owner.trim() ? { owner: o.owner.trim().slice(0, 40) } : {}), done: false }] : [])).slice(0, 8)
+  const speakers: Record<string, string> = {}
+  if (j.speakers && typeof j.speakers === 'object') for (const [k, v] of Object.entries(j.speakers).slice(0, 6)) if (typeof v === 'string' && v.trim()) speakers[k.slice(0, 10)] = v.trim().slice(0, 40)
+  const summary = strs(j.summary, 5)
+  if (!summary.length && !topics.length) return null
+  return { title: typeof j.title === 'string' ? j.title.trim().slice(0, 80) : '', summary, topics, actions, speakers }
+}
+
+/** Joins the notes of the two halves of a very long meeting (no extra model call). */
+export function mergeAiNotes(a: AiNotes, b: AiNotes): AiNotes {
+  const seen = new Set<string>()
+  return {
+    title: a.title || b.title,
+    summary: [...a.summary, ...b.summary].slice(0, 5),
+    topics: [...a.topics, ...b.topics],
+    actions: [...a.actions, ...b.actions].filter((x) => !seen.has(x.text.toLowerCase()) && seen.add(x.text.toLowerCase())),
+    speakers: { ...b.speakers, ...a.speakers }
+  }
+}
+
+/** The n lines that share the most words with the question (earlier line wins ties), in spoken order. */
+export function bestLines(lines: MeetingLine[], question: string, n = 12): MeetingLine[] {
+  const q = new Set(tokens(question))
+  return lines
+    .map((l, i) => ({ l, i, s: new Set(tokens(l.text)) }))
+    .map((o) => ({ ...o, n: [...q].filter((w) => o.s.has(w)).length }))
+    .filter((o) => o.n > 0)
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+    .slice(0, n)
+    .sort((a, b) => a.i - b.i)
+    .map((o) => o.l)
 }

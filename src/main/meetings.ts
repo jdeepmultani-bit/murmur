@@ -1,13 +1,16 @@
 // Meeting notetaker: detects call windows (offer only, never auto-records), runs the notes session,
-// feeds 20-30 s audio chunks from the overlay recorder to local whisper, stores text only.
-import { desktopCapturer, globalShortcut, Notification, session, type WebFrameMain } from 'electron'
+// feeds 8-13 s audio chunks (mic and call audio as two tracks) from the overlay recorder to local whisper, stores the text,
+// and (setting) the compressed audio in userData/meeting-audio.
+import { app, desktopCapturer, globalShortcut, Notification, session, type WebFrameMain } from 'electron'
 import fs from 'fs'
 import path from 'path'
-import { detectMeeting, MeetingDebounce } from '../shared/meetingDetect'
-import { cleanChunk, noteFileName, notesMarkdown, summarise } from '../shared/notes'
+import { autoStopReason, detectMeeting, MeetingDebounce } from '../shared/meetingDetect'
+import { type AiNotes, cleanChunk, compactTranscript, dropEchoes, noteFileName, notesMarkdown, summarise } from '../shared/notes'
+import { dropPhantomThanks } from '../shared/phantom'
 import type { Meeting } from '../shared/types'
 import { db, deleteMeeting, saveMeeting } from './store'
 import { listWindows } from './platform'
+import { groqAsk } from './groq'
 import type { Transcript, TranscribeOptions } from './stt'
 
 export interface MeetingDeps {
@@ -17,7 +20,7 @@ export interface MeetingDeps {
   toOverlay: (cmd: string, payload?: Record<string, unknown>) => void
   push: () => void
   isOverlay: (frame: WebFrameMain | null) => boolean // only the overlay recorder may capture system audio
-  aiNotes?: (transcript: string) => Promise<{ summary: string[]; actions: string[]; decisions: string[]; questions: string[] } | null> // optional Groq notes
+  aiNotes?: (transcript: string) => Promise<AiNotes | null> // optional Groq notes; the transcript is shared/notes compactTranscript()
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -27,15 +30,22 @@ let finalising: ReturnType<typeof setTimeout> | null = null
 let queue: Promise<unknown> = Promise.resolve()
 const debounce = new MeetingDebounce(2, 3)
 let poll: ReturnType<typeof setInterval> | null = null
+const QUIET_PEAK = 0.0015 // chunks quieter than this are not sent to whisper
+let watched: string | null = null // call app the note was started for; null = started by hand
+let lastSpeech = 0
+let goneSince: number | null = null
 const shown = new Set<Notification>() // keeps notifications alive until clicked/closed, or GC drops the click handler
 
-export function startNotes(appName = 'Meeting', title = ''): void {
+export function startNotes(appName = 'Meeting', title = '', detected = false): void {
   if (live) return
   const now = new Date()
   const hhmm = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   live = { id: `${now.getTime()}`, title: title || `${appName} notes, ${hhmm}`, app: appName, startedAt: now.getTime(), endedAt: 0, transcript: [], summary: null }
   saveMeeting(live)
-  deps.toOverlay('notes', { on: true, id: live.id, deviceId: db.settings.micDeviceId })
+  watched = detected ? appName : null
+  lastSpeech = now.getTime()
+  goneSince = null
+  deps.toOverlay('notes', { on: true, id: live.id, deviceId: db.settings.micDeviceId, keepAudio: db.settings.keepMeetingAudio })
   deps.push()
 }
 
@@ -56,31 +66,38 @@ function finish(id: string): void {
   finalising = null
   live.endedAt = Date.now()
   const m = live
+  m.transcript = dropEchoes(m.transcript)
   m.summary = summarise(m.transcript, db.vault.terms)
   saveMeeting(m)
   live = null
   deps.push()
-  // Groq's shorter notes replace the offline ones a moment later; the offline ones stay if Groq is off, slow or fails
-  void deps.aiNotes?.(m.transcript.map((l) => l.text).join(' ')).then((ai) => {
-    if (!ai || !m.summary) return
-    m.summary = { ...m.summary, summary: ai.summary, actions: ai.actions.map((text) => ({ text })), decisions: ai.decisions, questions: ai.questions }
+  // Groq's notes replace the offline ones a moment later; the offline ones stay if Groq is off, slow or fails
+  void deps.aiNotes?.(compactTranscript(m.transcript)).then((ai) => {
+    if (!ai || !m.summary || !db.meetings.includes(m)) return // deleted meanwhile: do not bring it back
+    if (ai.title) m.title = ai.title
+    m.topics = ai.topics
+    m.speakers = ai.speakers
+    m.summary = { ...m.summary, summary: ai.summary.length ? ai.summary : m.summary.summary, actions: ai.actions }
     saveMeeting(m)
     deps.push()
   })
 }
 
-/** A chunk of 16 kHz mono WAV from the overlay recorder. */
-export function onChunk(id: string, audio: Uint8Array, offsetMs: number, peak: number, final: boolean): void {
+/** A chunk of 16 kHz mono WAV from one track of the overlay recorder: the mic ('me') or the call audio ('them'). */
+export function onChunk(id: string, who: string, audio: Uint8Array, offsetMs: number, peak: number, final: boolean): void {
+  const speaker = who === 'them' ? 'them' : 'me'
   if (!live || live.id !== id) return
   queue = queue.then(async () => {
     if (!live || live.id !== id) return
-    if (peak >= 0.008) {
+    if (peak >= QUIET_PEAK) {
       while (deps.dictating()) await sleep(300)
       try {
         const tr = await deps.transcribe(audio, { language: 'en', vocabulary: deps.vocabulary() })
-        const text = cleanChunk(tr.text)
+        const text = cleanChunk(dropPhantomThanks(tr.text, audio))
         if (text && live && live.id === id) {
-          live.transcript.push({ t: offsetMs, text })
+          live.transcript.push({ t: offsetMs, text, speaker })
+          live.transcript.sort((a, b) => a.t - b.t) // the two tracks interleave
+          lastSpeech = Date.now()
           saveMeeting(live)
           deps.push()
         }
@@ -96,8 +113,50 @@ export function notesError(id: string): void {
 
 export function removeMeeting(id: string): void {
   if (live?.id === id) return
+  const f = audioFile(id)
+  if (f) fs.rmSync(f, { force: true })
   deleteMeeting(id)
   deps.push()
+}
+
+const audioFile = (id: string): string => (/^[\w-]+$/.test(id) ? path.join(app.getPath('userData'), 'meeting-audio', `${id}.webm`) : '')
+
+/** Next piece of the compressed meeting audio from the overlay; the path is always built here from the id. */
+export function onAudio(id: string, bytes: Uint8Array): void {
+  const m = db.meetings.find((x) => x.id === id)
+  const f = audioFile(id)
+  if (!m || !f || !db.settings.keepMeetingAudio || !(bytes instanceof Uint8Array)) return
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true })
+    fs.appendFileSync(f, bytes)
+    if (m.audioPath !== f) (m.audioPath = f, saveMeeting(m))
+  } catch { /* disk full or locked: the notes carry on without audio */ }
+}
+
+export function readAudio(id: string): Uint8Array | null {
+  const f = audioFile(id)
+  try { return f && db.meetings.find((x) => x.id === id)?.audioPath ? fs.readFileSync(f) : null } catch { return null }
+}
+
+/** Deletes only the audio; the notes stay. */
+export function deleteAudio(id: string): void {
+  const m = db.meetings.find((x) => x.id === id)
+  const f = audioFile(id)
+  if (!m || !f || live?.id === id) return
+  fs.rmSync(f, { force: true })
+  delete m.audioPath
+  saveMeeting(m)
+  deps.push()
+}
+
+/** Short answer about one meeting from its summary and the lines that best match the question. */
+export async function askMeeting(id: string, question: string, key: string): Promise<{ ok: boolean; answer?: string; error?: string }> {
+  const m = db.meetings.find((x) => x.id === id)
+  const q = String(question ?? '').trim().slice(0, 300)
+  if (!m || !q) return { ok: false, error: 'Ask a question about a saved note' }
+  if (!key || !db.settings.groqFormat) return { ok: false, error: 'Add a Groq key and turn on AI cleanup to ask questions' }
+  const a = await groqAsk(m.summary?.summary ?? [], m.transcript, q, key)
+  return a ? { ok: true, answer: a } : { ok: false, error: 'Groq did not answer. Try again.' }
 }
 
 /** Writes Markdown into <vault>/Meetings/. Called only from an explicit click. */
@@ -118,21 +177,28 @@ export function saveToVault(id: string): { ok: boolean; path?: string; error?: s
 }
 
 function scan(): void {
-  if (!db.settings.meetingDetect || live) return
+  if (live) {
+    if (finalising) return
+    const now = Date.now()
+    if (watched) goneSince = detectMeeting(listWindows(), watched) ? null : (goneSince ?? now)
+    if (autoStopReason({ now, startedAt: live.startedAt, lastSpeechAt: lastSpeech, goneSince })) stopNotes()
+    return
+  }
+  if (!db.settings.meetingDetect) return
   const hit = detectMeeting(listWindows())
   const ev = debounce.push(!!hit)
   if (ev === 'start' && hit && Notification.isSupported()) {
     const n = new Notification({ title: 'Meeting detected', body: `${hit.app}: take notes? Nothing is recorded until you click.`, silent: true })
     shown.add(n)
-    n.on('click', () => (shown.delete(n), startNotes(hit.app)))
+    n.on('click', () => (shown.delete(n), startNotes(hit.app, '', true)))
     n.on('close', () => shown.delete(n))
     n.show()
   }
 }
 
+// the poll always runs: besides detection it ends a note when the call is over, everyone is silent, or 4 hours passed
 export function applyMeetingSettings(): void {
-  if (poll) clearInterval(poll)
-  poll = db.settings.meetingDetect ? setInterval(scan, 5000) : null
+  poll ??= setInterval(scan, 5000)
 }
 
 export function initMeetings(d: MeetingDeps): void {

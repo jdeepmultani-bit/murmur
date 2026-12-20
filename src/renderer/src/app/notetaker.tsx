@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { comboLabel } from '../../../shared/hotkeyMachine'
-import { notesMarkdown, stamp, summarise } from '../../../shared/notes'
+import { notesMarkdown, speakerLabel, stamp, summarise } from '../../../shared/notes'
 import type { AppState, Meeting } from '../../../shared/types'
-import { api } from '../api'
+import { api, meetingAsk } from '../api'
 import { Icon } from '../icons'
 import { PageHead } from './ui'
 
@@ -48,7 +48,14 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
   const [msg, setMsg] = useState('')
   const [copied, setCopied] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
-  useEffect(() => (setMsg(''), setConfirmDel(false)), [m.id])
+  const [q, setQ] = useState('')
+  const [answer, setAnswer] = useState('')
+  useEffect(() => (setMsg(''), setConfirmDel(false), setQ(''), setAnswer('')), [m.id])
+  const ask = async () => {
+    setAnswer('Asking…')
+    const r = await meetingAsk(m.id, q)
+    setAnswer(r.ok ? r.answer ?? '' : r.error ?? 'No answer')
+  }
   const save = async () => {
     const r = await api.invoke<{ ok: boolean; path?: string; error?: string }>('notes:save', m.id)
     setMsg(r.ok ? `Saved to ${r.path}` : r.error ?? 'Could not save')
@@ -78,6 +85,14 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
         )}
       </header>
       {msg && <p className="muted small ntMsg">{msg}</p>}
+      {m.audioPath && !live && (
+        <p className="muted small">
+          Audio kept on this PC.{' '}
+          <button className="btn ghost small" onClick={() => void api.invoke('notes:audioDelete', m.id)}>
+            Delete audio
+          </button>
+        </p>
+      )}
 
       {live ? (
         <p className="muted">Notes are written when you stop. Live transcript is below.</p>
@@ -93,9 +108,20 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
             </div>
           )}
           <Section title="Summary" items={sm.summary.map((text) => ({ text }))} empty="Too little was said to summarise." />
+          {(m.topics?.length ?? 0) > 0 && <Section title="Topics" items={m.topics!.map((t) => ({ text: [t.title, ...t.points].join(' · '), meta: `${stamp(t.from)}-${stamp(t.to)}` }))} empty="" />}
           <Section title="Action items" check items={sm.actions.map((a) => ({ text: a.text, meta: [a.owner, a.due].filter(Boolean).join(' · ') }))} empty="No action items heard." />
           <Section title="Decisions" items={sm.decisions.map((text) => ({ text }))} empty="No decisions heard." />
           <Section title="Open questions" items={sm.questions.map((text) => ({ text }))} empty="No unanswered questions." />
+          <section className="ntSec">
+            <h4>Ask this meeting</h4>
+            <div className="hstack">
+              <input className="grow" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && q.trim() && void ask()} placeholder="What did we decide about…?" aria-label="Ask this meeting" />
+              <button className="btn ghost small" disabled={!q.trim()} onClick={() => void ask()}>
+                Ask
+              </button>
+            </div>
+            {answer && <p className="small">{answer}</p>}
+          </section>
         </>
       )}
 
@@ -108,6 +134,7 @@ function Detail({ m, live, vaultOk }: { m: Meeting; live: boolean; vaultOk: bool
             {m.transcript.map((l, i) => (
               <p key={i}>
                 <span className="ntStamp">{stamp(l.t)}</span>
+                {l.speaker && <b>{speakerLabel(m, l)}: </b>}
                 {l.text}
               </p>
             ))}
@@ -139,7 +166,7 @@ export function Notetaker({ s }: { s: AppState }) {
 
   return (
     <div className="page ntPage">
-      <PageHead title="Notetaker" sub="Local meeting notes for Zoom, Meet, Teams and more. Audio is transcribed on this PC and thrown away.">
+      <PageHead title="Notetaker" sub="Local meeting notes for Zoom, Meet, Teams and more. Audio is transcribed on this PC.">
         <button className={`btn ${live ? 'danger' : 'primary'}`} onClick={() => void api.invoke('notes:toggle')}>
           <Icon name={live ? 'x' : 'rec'} size={15} /> {live ? `Stop notes · ${elapsed}` : 'Start notes'}
         </button>
@@ -161,6 +188,10 @@ export function Notetaker({ s }: { s: AppState }) {
         <label className="ntDetect">
           <input type="checkbox" checked={s.settings.meetingDetect} onChange={(e) => void api.invoke('settings:set', { meetingDetect: e.target.checked })} />
           Detect calls
+        </label>
+        <label className="ntDetect">
+          <input type="checkbox" checked={s.settings.keepMeetingAudio} onChange={(e) => void api.invoke('settings:set', { keepMeetingAudio: e.target.checked })} />
+          Keep audio
         </label>
       </section>
 
