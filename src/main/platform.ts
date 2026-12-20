@@ -220,10 +220,12 @@ export function startKeyHook(
     const a = machine.triggerUp(performance.now())
     if (a) on(a)
   })
-  uIOhook.on('mousedown', () => (lastInput = Date.now()))
+  uIOhook.on('mousedown', (e) => ((lastInput = Date.now()), Number(e.button) <= 2 && (hookButton = true)))
+  uIOhook.on('mouseup', (e) => Number(e.button) <= 2 && (hookButton = false))
   uIOhook.on('input', () => (hookSeen = Date.now()))
   uIOhook.start()
 }
+let hookButton = false // left or right mouse button down, as the hook saw it
 let hookSeen = Date.now() // last event of any kind (mouse moves too) the hook delivered
 
 /** Windows silently removes a low-level key hook whose callback is late (PC under heavy load): keys then do nothing until Murmur restarts. Restarts the hook when Windows saw input it did not. */
@@ -245,8 +247,9 @@ const vkOf = (k: string): number[] | null =>
   VK[k] ?? (/^[A-Z0-9]$/.test(k) ? [k.charCodeAt(0)] : /^F(\d{1,2})$/.test(k) ? [0x6f + Number(k.slice(1))] : null)
 /** Whether the left mouse button is physically down (the drag follows the real button, not the page's pointer events). */
 export function leftButtonDown(): boolean {
-  if (process.platform !== 'win32' || !win32()) return false // no native helper: never freeze hover
-  return native!.down(0x01) || native!.down(0x02) // either physical button: covers swapped mouse buttons
+  // the key hook's own button state too: Windows hides GetAsyncKeyState while an app running as administrator (e.g. Task Manager) has focus
+  if (process.platform !== 'win32' || !win32()) return hookButton
+  return hookButton || native!.down(0x01) || native!.down(0x02) // either physical button: covers swapped mouse buttons
 }
 /** Whether every key of a combo is physically down right now (catches key-ups the hook never saw). Unknown keys count as down. */
 export function keysDown(keys: string[]): boolean {

@@ -38,7 +38,7 @@ export function armDrag(): void {
   const p0 = screen.getCursorScreenPoint()
   const stop = (): void => { clearInterval(mine); if (armTimer === mine) armTimer = null } // only this arm's own timer: a newer arm may own armTimer now
   const mine = (armTimer = setInterval(() => {
-    if (!leftButtonDown()) return stop()
+    if (!leftButtonDown()) return (overlayLog('drag arm ended without a move (click, or button not seen)'), stop())
     const p = screen.getCursorScreenPoint()
     if (Math.hypot(p.x - p0.x, p.y - p0.y) >= 5) { stop(); beginDrag() }
   }, 16))
