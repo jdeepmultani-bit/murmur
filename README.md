@@ -85,14 +85,14 @@ Cleanup is plain rules, so the same words give the same result every time. Very 
 ### Dictation
 
 - **Works in any app.** Hold `Ctrl+Alt` to talk, or press `Ctrl+Win` once to start and again to stop. A double-tap key (Caps Lock by default) also works. All shortcuts can be changed.
-- **Fully offline.** With the Graphics card or Processor engine, nothing leaves your PC.
+- **Fully offline.** With the Graphics card or Processor engine and AI cleanup off, no audio or text leaves your PC (apart from the update check).
 - **Cleans up as you speak.** Removes fillers and false starts, turns spoken punctuation into punctuation, capitalises weekdays and months, and turns spoken lists into bullets.
 - **Spoken self-corrections.** "No wait", "actually make that", "sorry I meant", "scratch that" and similar keep only the corrected version. Phrases like "scratch that itch" are left alone.
 - **Tech words and addresses.** GitHub, JavaScript, TypeScript and similar are spelled right, and a misheard "nmp install" becomes `npm install`. Spoken web addresses ("murmur dot app slash help") and email addresses ("alex.rivera at gmail dot com") are joined up.
 - **Your words.** A dictionary for names and jargon, replacements, snippets you trigger by voice, and near-miss fixes (if Whisper hears a word that sounds like a dictionary term of five letters or more, it is corrected). It can learn terms from an Obsidian vault or any folder of Markdown notes, read-only.
 - **First words kept.** The mic opens on the first tap and holds about 320 ms of audio, so a quick "yes please" does not lose its first word. Whispered speech and very short phrases are handled too.
 - **Mic-too-loud warning.** If your mic is clipping, Murmur tells you once a day to lower its level, because distorted audio garbles recognition.
-- **Better accuracy on strong GPUs.** On a strong graphics card, the local engine uses beam search (width 5). On our test set this cut the word error rate from 7.0% to 5.6%, for about 100 ms more per 5 seconds of audio. Other PCs use the faster greedy search.
+- **Better accuracy on strong GPUs.** On a strong graphics card, the local engine uses beam search (width 5). On a small synthetic set of fast, mumbled and noisy clips this cut the word error rate from 7.0% to 5.6%, for about 100 ms more per 5 seconds of audio. Other PCs use the faster greedy search.
 - **Style per app.** A tone for chat, work chat, email and other apps, with a live preview, plus your own find-and-replace rules.
 
 ### Email
