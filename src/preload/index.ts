@@ -4,7 +4,7 @@ const INVOKE = new Set([
   'state:get', 'settings:set', 'engine:test', 'history:delete', 'history:clear', 'clipboard:copy', 'retry',
   'win:minimise', 'win:close', 'open:url', 'dictate:toggle', 'dictate:stop', 'dictate:cancel', 'vault:pick', 'vault:rescan', 'notes:toggle', 'notes:delete', 'notes:save', 'notes:ask', 'notes:actionDone', 'notes:audioGet', 'notes:audioDelete', 'hotkey:capture', 'engine:switch', 'setup:test', 'ai:test', 'update:check'
 ])
-const SEND = new Set(['overlay:drag', 'overlay:audio', 'dictate:chunk', 'overlay:micError', 'overlay:rect', 'notes:chunk', 'notes:audio', 'notes:error'])
+const SEND = new Set(['overlay:drag', 'overlay:audio', 'dictate:chunk', 'overlay:micError', 'overlay:rect', 'notes:chunk', 'notes:audio', 'notes:error', 'overlay:ready'])
 const ON = new Set(['state', 'cmd', 'navigate'])
 
 contextBridge.exposeInMainWorld('murmur', {

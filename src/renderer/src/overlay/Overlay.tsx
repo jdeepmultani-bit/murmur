@@ -175,6 +175,7 @@ export function Overlay() {
       }),
     []
   )
+  useEffect(() => void api.send('overlay:ready'), []) // after the 'cmd' listener above: main answers with the settings
 
   const dockEl = useRef<HTMLDivElement | null>(null)
   // main decides when the window takes the mouse, from this rect (window-relative DIP)
@@ -231,7 +232,7 @@ export function Overlay() {
             </button>
             <div ref={wave} className={`wave ${quiet ? 'quiet' : ''}`}>
               {phase === 'processing' ? (
-                <div className="track"><i /></div>
+                <div className="dots" role="progressbar" aria-label="Writing your text"><i /><i /><i /></div>
               ) : (
                 BARS.map((i) => <span key={i} />)
               )}

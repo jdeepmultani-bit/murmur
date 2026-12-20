@@ -1,7 +1,7 @@
 /* sizes: retune the whole overlay here (exact sizes from the Murmur 2.0 mocks) */
 :root {
   --pill-w: 28px; --pill-l: 96px; --pill-l-busy: 58px; --busy-w: 24px; /* recording pill thickness / length; processing is a short capsule holding the X and a slider track */
-  --idle-w: 6px; --idle-l: 36px; --done-a: 24px; --done-b: 18px;
+  --idle-w: 6px; --idle-l: 36px; --done-a: 24px; --done-b: 24px; /* done tick: a true circle */
   --btn: 18px; --bar: 2px; --bar-gap: 2px; --bar-max: 17px; --bar-min: .2; /* 11 bars x 2 px + 10 gaps = the mock's 42 px wave */
   --tool-w: 24px; --mic-l: 40px; /* hover tools: mic capsule is as wide as the round notes button but taller */
   --hit-w: 14px; --hit-l: 44px; /* idle hover/drag zone, the only part of the window that takes the mouse while idle */
@@ -83,10 +83,13 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 /* --s (0-1.1) is written per bar by the overlay each frame; transform only, so it stays on the compositor */
 .wave span { display: block; height: var(--bar); width: var(--bar-max); border-radius: 2px; background: var(--pill-wave); will-change: transform; --s: var(--bar-min); transform: scaleX(var(--s)); }
 .wave.quiet span { opacity: .7; }
-.wave:has(.track) { flex: none; width: auto; }
-.track { width: 2px; height: 24px; border-radius: 2px; background: var(--pill-button); overflow: hidden; }
-.track i { display: block; width: 100%; height: 10px; border-radius: inherit; background: var(--pill-wave); animation: slide 2.4s ease-in-out infinite alternate; }
-@keyframes slide { to { transform: translateY(14px); } }
+/* processing: three dots that rise and glow in turn, clearly 'working' */
+.wave:has(.dots) { flex: none; width: auto; }
+.dots { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--pill-wave); opacity: .35; animation: think 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes think { 30% { opacity: 1; transform: scale(1.25); } 60%, 100% { opacity: .35; transform: none; } }
 
 @keyframes in { from { opacity: 0; } }
 @keyframes morph { from { opacity: 0; transform: translateX(8px); } }
@@ -118,7 +121,5 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 .dock-top .pill.processing, .dock-bottom .pill.processing { width: var(--pill-l-busy); height: var(--busy-w); padding: 0 calc((var(--busy-w) - var(--btn)) / 2); }
 .dock-top .wave, .dock-bottom .wave { flex-direction: row; height: 100%; width: auto; }
 .dock-top .wave span, .dock-bottom .wave span { width: var(--bar); height: var(--bar-max); transform: scaleY(var(--s)); }
-.dock-top .track, .dock-bottom .track { width: 24px; height: 2px; }
-.dock-top .track i, .dock-bottom .track i { width: 10px; height: 100%; animation-name: slideX; }
-@keyframes slideX { to { transform: translateX(14px); } }
+.dock-top .dots, .dock-bottom .dots { flex-direction: row; }
 .dock-top .doneOnly, .dock-bottom .doneOnly { width: var(--done-a); height: var(--done-b); }
