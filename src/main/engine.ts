@@ -8,37 +8,19 @@ import { sleep, WhisperEngine } from './stt'
 import { bundled, curModel, engine, EXE_DIR, groqKey, overlayLog, pushState, res, S, useLocal } from './state'
 import { applySettings } from './windows'
 
-/** Starts the notes engine if it is not running: called when a meeting starts, so the model loads while the first chunk is still being recorded. */
-export function warmNotesEngine(): WhisperEngine {
-  if (!S.notesEngine) {
-    S.notesEngine = new WhisperEngine(EXE_DIR, curModel(), Math.max(2, db.settings.threads >> 1)) // half the dictation threads: the meeting must not starve dictation
-    void S.notesEngine.start().catch(() => {})
-  }
-  return S.notesEngine
-}
 /** A local model file exists, so the notes engine can run without Groq. */
 export const hasLocalModel = (): boolean => !!modelPath(db.settings.localModel, bundled)
-/** Same route as dictation: Groq when the engine mode is Groq-only (no local model to run), else the notes engine. */
+/** Same route as dictation: Groq when the engine mode is Groq-only, else the dictation engine itself (one model in memory; meetings.ts holds chunks back while you dictate). */
 export const notesTranscribe = async (a: Uint8Array, o: { language: string; vocabulary: string[] }) => {
   const key = groqKey()
-  if (!useLocal() && key) {
-    try {
-      return { text: await groqTranscribe(a, key), language: 'en' }
-    } catch (e) {
-      if (!(e instanceof GroqError && e.kind === 'rate')) throw e
-      if (!hasLocalModel()) { // no local engine to fall back to: wait out the rate window, one more try
-        await sleep(60_000)
-        return { text: await groqTranscribe(a, key), language: 'en' }
-      }
-    }
+  if (useLocal() || !key) return engine.transcribe(a, 'audio/wav', o)
+  try {
+    return { text: await groqTranscribe(a, key), language: 'en' }
+  } catch (e) {
+    if (!(e instanceof GroqError && e.kind === 'rate')) throw e
+    await sleep(60_000) // Groq-only: no local engine runs, so wait out the rate window and try once more
+    return { text: await groqTranscribe(a, key), language: 'en' }
   }
-  return warmNotesEngine().transcribe(a, 'audio/wav', o)
-}
-
-/** Frees the notes engine's memory; the next meeting chunk starts it again. */
-export function stopNotesEngine(): void {
-  S.notesEngine?.stop()
-  S.notesEngine = null
 }
 
 // ---------------------------------------------------------------- engine switching
@@ -88,7 +70,6 @@ export function runSwitch(t: Target): Promise<void> {
     },
     activate: (x) => {
       saveSettings(x.model ? { engineMode: x.mode, localModel: x.model } : { engineMode: x.mode })
-      stopNotesEngine() // holds the old model file open
       applyEngine()
       applySettings(db.settings)
     },

@@ -271,6 +271,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
     logTo('timing.log', `no paste: error: ${(e as Error).message}`)
     const f = (S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, parts: chunks.map((c) => c.audio) as (string | Uint8Array)[] })
+    setTimeout(() => { if (S.failed === f) S.failed = null }, 10 * 60_000).unref() // Retry keeps the audio for 10 min, not until the next success
     void Promise.all(chunks.map((c) => c.p)).then((r) => { if (S.failed === f) f.parts = r.map((t, i) => t ?? chunks[i].audio) }) // keep the text of chunks that worked; retry redoes only the failed ones
     toOverlay('error', { message: (e as Error).message || 'Transcription failed' })
     pushState()

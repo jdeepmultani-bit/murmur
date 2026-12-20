@@ -49,8 +49,6 @@ export type Phase = 'idle' | 'recording' | 'processing'
 export const S = {
   setup: { gpu: '', strongGpu: false, models: { turbo: false, small: false }, download: null, switching: null } as AppState['setup'],
   sttVia: 'local' as 'groq' | 'local' | 'fallback', // engine that produced the last text ('fallback' = Groq failed, this PC did it)
-  // meeting chunks are 8-13 s, so they get their own wider-window engine, started only when a meeting begins
-  notesEngine: null as WhisperEngine | null,
   blockedRequests: 0,
   dash: null as BrowserWindow | null,
   overlay: null as BrowserWindow | null,

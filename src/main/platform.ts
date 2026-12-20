@@ -7,7 +7,7 @@ import { uIOhook, UiohookKey } from 'uiohook-napi'
 import { hasSubjectBox } from '../shared/appCategory'
 import { hookLooksDead, type ComboAction, type ComboMachine, type HotkeyAction, type HotkeyMachine } from '../shared/hotkeyMachine'
 
-type Native = { foreground: () => string; title: () => string; noop: () => void; down: (vk: number) => boolean; windows: () => { title: string; exe: string }[]; idleMs: () => number }
+type Native = { foreground: () => string; title: () => string; noop: () => void; down: (vk: number) => boolean; windows: () => { title: string; exe: string }[]; idleMs: () => number; fgElevated: () => boolean }
 let native: Native | null | undefined
 function win32(): Native | null {
   if (native !== undefined) return native
@@ -25,6 +25,9 @@ function win32(): Native | null {
     const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void* h, void* buf, int max)')
     const GetAsyncKeyState = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)')
     const keybd_event = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)')
+    const advapi32 = koffi.load('advapi32.dll')
+    const OpenProcessToken = advapi32.func('bool __stdcall OpenProcessToken(void* h, uint32_t access, _Out_ void** tok)')
+    const GetTokenInformation = advapi32.func('bool __stdcall GetTokenInformation(void* tok, int cls, _Out_ uint32_t* info, uint32_t len, _Out_ uint32_t* ret)')
     koffi.struct('LASTINPUTINFO', { cbSize: 'uint32_t', dwTime: 'uint32_t' })
     const GetLastInputInfo = user32.func('bool __stdcall GetLastInputInfo(_Inout_ LASTINPUTINFO* p)')
     const GetTickCount = kernel32.func('uint32_t __stdcall GetTickCount()')
@@ -56,6 +59,23 @@ function win32(): Native | null {
       // an unassigned virtual key (0xE8): Windows then treats the Win key as part of a shortcut and does not open Start on release
       noop: () => (keybd_event(0xe8, 0, 0, 0), keybd_event(0xe8, 0, 2, 0)),
       down: (vk) => (GetAsyncKeyState(vk) & 0x8000) !== 0,
+      // a process we may not inspect counts as elevated (an admin app's token is closed to normal apps)
+      fgElevated: () => {
+        const hwnd = GetForegroundWindow()
+        if (!hwnd) return false
+        const pid = [0]
+        GetWindowThreadProcessId(hwnd, pid)
+        const h = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, pid[0])
+        if (!h) return true
+        try {
+          const t = [null]
+          if (!OpenProcessToken(h, 0x8 /* TOKEN_QUERY */, t)) return true
+          try {
+            const v = [0]
+            return GetTokenInformation(t[0], 20 /* TokenElevation */, v, 4, [0]) ? v[0] !== 0 : false
+          } finally { CloseHandle(t[0]) }
+        } finally { CloseHandle(h) }
+      },
       idleMs: () => {
         const li = { cbSize: 8, dwTime: 0 }
         return GetLastInputInfo(li) ? (GetTickCount() - li.dwTime) >>> 0 : Infinity
@@ -236,7 +256,7 @@ export function watchKeyHook(onRestart: () => void): void {
   setInterval(() => {
     // at most once a minute: while an app running as administrator has focus, Windows withholds its keys from every
     // normal app's hook, so a restart cannot help and repeated restarts would only churn
-    if (Date.now() - lastRestart < 60_000 || !hookLooksDead(native!.idleMs(), Date.now() - hookSeen)) return
+    if (Date.now() - lastRestart < 60_000 || !hookLooksDead(native!.idleMs(), Date.now() - hookSeen) || native!.fgElevated()) return
     uIOhook.stop()
     uIOhook.start()
     hookSeen = lastRestart = Date.now()
