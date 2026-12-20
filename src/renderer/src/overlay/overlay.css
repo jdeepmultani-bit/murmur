@@ -122,6 +122,9 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 /* ---- dock edges: left mirrors right; top/bottom lay the bar out horizontally */
 .dock { cursor: default; touch-action: none; }
 .stage.dock-left { flex-direction: row-reverse; padding: 0 0 0 3px; --sx: -6px; }
+.stage.dock-left .dock { justify-content: flex-start; } /* the shape hugs the screen edge, so it never jumps sideways when the hit zone widens */
+.stage.dock-top .dock { align-items: flex-start; }
+.stage.dock-bottom .dock { align-items: flex-end; }
 .stage.dock-left .tiplabel { right: auto; left: calc(100% + 10px); }
 .stage.dock-top, .stage.dock-bottom { flex-direction: column-reverse; justify-content: flex-end; align-items: center; padding: 3px 0 0; gap: 6px; --sx: 0px; --sy: -6px; --line-w: var(--idle-l); --line-h: var(--idle-w); }
 .stage.dock-bottom { flex-direction: column; padding: 0 0 3px; --sy: 6px; }
