@@ -54,10 +54,10 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 .shape.line.paused { opacity: .5; }
 .shape.line.error { opacity: 1; box-shadow: 0 0 0 1px var(--pill-wave); }
 .shape.line.notes::after { content: ''; grid-area: 1 / 1; align-self: start; width: 3px; height: 3px; margin-top: 3px; border-radius: 50%; background: var(--pill-wave); animation: blink 2.4s ease-in-out infinite; }
-.shape.hover { --t: var(--tool-w); --l: var(--mic-l); --dur: .32s; --curve: var(--spring); }
-.shape.pill.listening { --t: var(--pill-w); --l: var(--pill-l); --pad: 5px; --dur: .36s; --curve: var(--spring); }
-.shape.pill.processing { --t: var(--busy-w); --l: var(--pill-l-busy); --pad: 5.5px; --dur: .3s; --curve: var(--soft); }
-.shape.done { --t: var(--done-a); --l: var(--done-a); --dur: .3s; --curve: var(--soft); animation: doneOut .5s ease-in-out .95s forwards; }
+.shape.hover { --t: var(--tool-w); --l: var(--mic-l); --dur: .26s; --curve: var(--spring); }
+.shape.pill.listening { --t: var(--pill-w); --l: var(--pill-l); --pad: 5px; --dur: .28s; --curve: var(--spring); }
+.shape.pill.processing { --t: var(--busy-w); --l: var(--pill-l-busy); --pad: 5.5px; --dur: .24s; --curve: var(--soft); }
+.shape.done { --t: var(--done-a); --l: var(--done-a); --dur: .24s; --curve: var(--soft); animation: doneOut .35s ease-in-out .68s forwards; }
 .shape:has(.mic:active) { scale: .92; }
 
 /* every state's content is mounted; hidden parts fade and shrink out fast, shown parts fade in slightly after the shape starts moving */
@@ -69,8 +69,8 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 /* done: the tick draws in, holds about 850 ms, fades, and the circle melts back into the line (Overlay.tsx returns to idle after 1.8 s) */
 .tick svg { display: block; width: 11px; height: 11px; }
 .tick path { stroke-dasharray: 23; stroke-dashoffset: 0; } /* the check path is about 22.6 long */
-.shape.done .tick path { animation: draw .3s ease-out .12s backwards; }
-.shape.done .tick { animation: tickFade .25s ease-in .85s forwards; }
+.shape.done .tick path { animation: draw .22s ease-out .08s backwards; }
+.shape.done .tick { animation: tickFade .2s ease-in .6s forwards; }
 @keyframes draw { from { stroke-dashoffset: 23; } }
 @keyframes tickFade { to { opacity: 0; scale: .6; } }
 @keyframes doneOut { to { width: var(--line-w); height: var(--line-h); opacity: .92; } }
@@ -117,7 +117,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 .shape .pbtn:active, .shape .mini:active { scale: .92; transition: scale .12s ease-out; }
 
 @keyframes blink { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .shape.done { animation: tickOut 1ms 850ms forwards !important; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .shape.done { animation: tickOut 1ms 600ms forwards !important; } }
 
 /* ---- dock edges: left mirrors right; top/bottom lay the bar out horizontally */
 .dock { cursor: default; touch-action: none; }
@@ -128,7 +128,7 @@ button:focus-visible { outline: 2px solid var(--pill-wave); outline-offset: 2px;
 .stage.dock-left .tiplabel { right: auto; left: calc(100% + 10px); }
 .stage.dock-top, .stage.dock-bottom { flex-direction: column-reverse; justify-content: flex-end; align-items: center; padding: 3px 0 0; gap: 6px; --sx: 0px; --sy: -6px; --line-w: var(--idle-l); --line-h: var(--idle-w); }
 .stage.dock-bottom { flex-direction: column; padding: 0 0 3px; --sy: 6px; }
-.stage.dock-top { padding-top: 9px; } /* Sir: a touch lower than the very top, clear of the title bars */
+.stage.dock-top { padding-top: calc(3px + var(--top-gap, 6px)); } /* Sir: a touch lower than the very top, clear of the title bars */
 .dock-top .dock, .dock-bottom .dock { min-width: var(--hit-l); min-height: var(--hit-w); justify-content: center; } /* centred, so the notes button past the mic stays inside the hit zone */
 .dock-top .dock:has(.shape.hover), .dock-top .dock:has(.shape.pill), .dock-bottom .dock:has(.shape.hover), .dock-bottom .dock:has(.shape.pill) { min-width: 100px; min-height: 34px; }
 .dock-top .shape, .dock-bottom .shape { width: var(--l); height: var(--t); }

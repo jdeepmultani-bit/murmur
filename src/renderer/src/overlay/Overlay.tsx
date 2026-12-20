@@ -159,7 +159,7 @@ export function Overlay() {
             setPhase('processing')
             break
           case 'done':
-            flash('done', '', 1800) // tick pops in, holds about 850 ms, fades (CSS) and the line returns
+            flash('done', '', 1300) // tick pops in, holds about 600 ms, fades (CSS) and the line returns
             break
           case 'empty':
             flash('empty', "Didn't catch that", 1600)
@@ -175,6 +175,8 @@ export function Overlay() {
       }),
     []
   )
+  // top dock gap scales with the screen: ~0.5% of its height (5 px at 1080p, 7 at 1440p, 11 at 4K)
+  useEffect(() => document.documentElement.style.setProperty('--top-gap', `${Math.round(screen.height * 0.005)}px`), [])
   useEffect(() => void api.send('overlay:ready'), []) // after the 'cmd' listener above: main answers with the settings
 
   const dockEl = useRef<HTMLDivElement | null>(null)
