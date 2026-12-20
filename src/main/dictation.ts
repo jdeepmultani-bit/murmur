@@ -1,0 +1,193 @@
+import { clipboard } from 'electron'
+import { cleanupWithStats, resolveStyle, type CleanupStats } from '../shared/cleanup'
+import { PushToTalk } from '../shared/hotkeyMachine'
+import { categoryOf, isChat } from '../shared/appCategory'
+import { GroqError, groqClean, groqTranscribe, warmGroq } from './groq'
+import { safeEdit } from '../shared/aiGuard'
+import { addHistory, db } from './store'
+import { joinSegments } from './stt'
+import { activeVaultTerms } from '../shared/vaultTerms'
+import { mergeSnippets } from '../shared/vaultSnippets'
+import { dropPhantomThanks } from '../shared/phantom'
+import { foregroundApp, foregroundTitle, insertText, keysDown } from './platform'
+import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
+import { showDash, toOverlay } from './windows'
+
+/** Speech to text with the chosen engine. One Groq attempt per request; it falls back only to a backup that is ready, never on a rejected key. */
+export async function stt(audio: Uint8Array): Promise<string> {
+  return dropPhantomThanks(await sttRaw(audio), audio)
+}
+async function sttRaw(audio: Uint8Array): Promise<string> {
+  const mode = db.settings.engineMode
+  const key = groqKey()
+  if (mode === 'groq' || mode === 'groqThenLocal') {
+    if (!key) throw new Error('Add your Groq key in Settings')
+    try {
+      const t = await groqTranscribe(audio, key)
+      S.sttVia = 'groq'
+      return t
+    } catch (e) {
+      if (mode === 'groq' || (e instanceof GroqError && e.kind === 'auth')) throw e
+      if (engine.status.state !== 'ready') throw new Error(`${(e as Error).message}, and no backup engine is ready`)
+      const t = (await engine.transcribe(audio, 'audio/wav', { language: 'en', vocabulary: [] })).text
+      S.sttVia = 'fallback'
+      return t
+    }
+  }
+  S.sttVia = 'local'
+  try {
+    return (await engine.transcribe(audio, 'audio/wav', { language: 'en', vocabulary: [] })).text
+  } catch (e) {
+    if (mode !== 'localThenGroq' || !key) throw e
+    const t = await groqTranscribe(audio, key)
+    S.sttVia = 'groq'
+    return t
+  }
+}
+
+// ---------------------------------------------------------------- dictation session
+// hold-to-talk: one recording per hold, none if released within 150 ms
+export const ptt = new PushToTalk(
+  () => {
+    if (S.phase !== 'idle') return false
+    start(true)
+    if ((S.phase as Phase) !== 'recording') return false // start() can refuse (engine not ready)
+    // a key-up the hook never saw (elevated window, lock screen) must not leave the mic open
+    clearInterval(S.lostKeyCheck)
+    S.lostKeyCheck = setInterval(() => {
+      if (!ptt.active) return clearInterval(S.lostKeyCheck)
+      if (!keysDown(db.settings.holdKeys)) (combos.reset(), ptt.on('holdStop'))
+    }, 250)
+    return true
+  },
+  () => stop(),
+  () => cancel()
+)
+export const releaseHold = () => (ptt.reset(), combos.endHold(), clearInterval(S.lostKeyCheck))
+
+export function start(fromButton: boolean): void {
+  if (S.phase !== 'idle') return
+  if (localFirst() && engine.status.state === 'error' && !(db.settings.engineMode === 'localThenGroq' && groqKey())) {
+    machine.sync(false)
+    toOverlay('error', { message: engine.status.error ?? 'Speech engine is not available' })
+    showDash('settings')
+    return
+  }
+  S.targetApp = foregroundApp()
+  S.targetTitle = foregroundTitle()
+  S.phase = 'recording'
+  S.sessionId++
+  S.pre = []
+  S.gotAudio = false
+  if (fromButton) machine.sync(true)
+  overlayLog(`rec start ${S.sessionId}`)
+  toOverlay('start', { id: S.sessionId, deviceId: db.settings.micDeviceId, sounds: db.settings.sounds })
+}
+
+export function stop(): void {
+  if (S.phase !== 'recording') return
+  releaseHold()
+  S.phase = 'processing'
+  machine.sync(false)
+  overlayLog(`rec stop ${S.sessionId}`)
+  toOverlay('stop')
+  // watchdog: if the overlay never sends the audio, do not leave dictation stuck in 'processing'
+  const id = S.sessionId
+  setTimeout(() => {
+    if (S.phase === 'processing' && S.sessionId === id && !S.gotAudio) {
+      S.phase = 'idle'
+      toOverlay('error', { message: 'Recording did not finish. Try again.' })
+    }
+  }, 10_000)
+}
+
+export function cancel(): void {
+  releaseHold()
+  if (S.phase === 'idle') return
+  S.phase = 'idle'
+  overlayLog(`rec cancel ${S.sessionId}`)
+  S.sessionId++ // invalidates in-flight audio/transcription
+  machine.sync(false)
+  toOverlay('cancel')
+}
+
+// No whisper prompt: a comma list of vocabulary/vault terms made whisper copy its Title Case and invent text (benchmark on the user's own audio: WER 22% -> 14%, invented-text clips 11 -> 2). Vocabulary is applied after transcription instead.
+
+async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats }> {
+  const s = db.settings
+  const vault = s.vaultSync ? activeVaultTerms(db.vault.terms, s.vaultHidden, s.vocabulary, s.replacements.map((r) => r.to)) : []
+  if (s.groqFormat) warmGroq()
+  const tail = { text: audio.length > 44 + 4800 ? await stt(audio) : '', language: 'en' }
+  const tr = { ...tail, text: joinSegments(`${prefix} ${tail.text}`) }
+  const style = resolveStyle(s.styles, exe, title)
+  // AI cleanup (optional, Groq): backtracking, false starts, lists, emails like Wispr Flow; its text then gets the normal rules (dictionary, snippets, style)
+  const key = groqKey()
+  // 4 words or fewer: nothing for the AI to restructure, the rules are instant
+  const ai =s.groqFormat && key && tr.text.trim().split(/\s+/).length > 4 ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => logTo('timing.log', `ai ${why}`)) : null
+  const { text, stats: fx } = cleanupWithStats(ai ?? tr.text, {
+    language: tr.language,
+    british: s.british,
+    rewrite: s.rewrite,
+    style,
+    vocabulary: [...s.vocabulary, ...vault],
+    replacements: s.replacements,
+    snippets: s.vaultSync ? mergeSnippets(s.snippets, db.vault.snippets ?? []) : s.snippets,
+    customRules: s.customRules,
+    lists: s.lists === 'auto' || (s.lists === 'autoNoChat' && !isChat(exe, title)),
+    email: s.emailLayout === 'anyApp' || (s.emailLayout === 'emailApps' && categoryOf(exe, title) === 'email'),
+    name: s.userName
+  })
+  return { raw: tr.text, text, fx }
+}
+
+const wordCount = (t: string) => (t.match(/[\p{L}\p{N}]+/gu) ?? []).length
+
+export async function processAudio(id: number, audio: Uint8Array, mime: string, durationMs: number, peak: number): Promise<void> {
+  if (id !== S.sessionId || S.phase !== 'processing') return
+  S.gotAudio = true
+  let prefix = ''
+  const test = S.testSession?.id === id ? S.testSession : null
+  if (test) S.testSession = null
+  try {
+    if (durationMs < 400 || peak < 0.004) return void (test?.done({ text: '' }), toOverlay('empty'))
+    toOverlay('processing')
+    const parts = await Promise.all(S.pre)
+    if (parts.includes(null)) throw new Error('Transcription failed')
+    prefix = parts.join(' ')
+    const { raw, text, fx } = await transcribeAndClean(audio, mime, S.targetApp, prefix, S.targetTitle)
+    if (id !== S.sessionId) return // cancelled while transcribing
+    if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
+    if (!text) return void toOverlay('empty')
+    const via = S.sttVia
+    await insertText(text.endsWith('\n') ? text : text + ' ', db.settings.keepClipboard)
+    addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: via === 'groq' ? 'groq' : 'local' }, fx)
+    S.failed = null
+    if (via === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
+    else toOverlay('done')
+    pushState()
+  } catch (e) {
+    if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
+    S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, prefix }
+    toOverlay('error', { message: (e as Error).message || 'Transcription failed' })
+    pushState()
+  } finally {
+    if (id === S.sessionId) S.phase = 'idle'
+  }
+}
+
+export async function retry(): Promise<{ ok: boolean; error?: string; text?: string }> {
+  if (!S.failed) return { ok: false, error: 'Nothing to retry' }
+  try {
+    const f = S.failed
+    const { raw, text, fx } = await transcribeAndClean(f.audio, f.mime, f.app, f.prefix, f.title)
+    S.failed = null
+    if (text) {
+      await clipboard.writeText(text)
+      addHistory({ id: `${Date.now()}-r`, at: Date.now(), raw, text, app: f.app, words: wordCount(text), durationMs: f.durationMs }, fx)
+    }
+    pushState()
+    return { ok: true, text }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+}
