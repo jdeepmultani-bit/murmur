@@ -14,16 +14,17 @@
 /* ---- Style: live preview */
 .stylePage .preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .stylePage .preview textarea { min-height: 138px; height: 100%; resize: vertical; background: var(--field); border: 0; border-radius: 14px; padding: 12px 14px; font-size: 15px; line-height: 1.55; }
-.stylePage .previewOut { background: var(--tint); border-radius: 14px; padding: 12px 14px; min-height: 138px; overflow-wrap: anywhere; }
+.stylePage .previewOut { display: block; border: 0; background: var(--tint); border-radius: 14px; padding: 12px 14px; min-height: 138px; overflow-wrap: anywhere; }
 .stylePage .previewOut strong { display: block; font-size: 13px; color: var(--accent); margin-bottom: 6px; }
 .stylePage .previewOut p { font-size: 15px; line-height: 1.55; white-space: pre-wrap; transition: opacity .28s var(--ease); }
 
 /* ---- Style: tone per app */
 .toneBar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.toneTabs { position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sidebar); }
-.toneTabs button { border-radius: 999px; padding: 6px 14px; font-size: 13px; line-height: 1.35; color: var(--muted); white-space: nowrap; transition: background .32s var(--ease), color .32s var(--ease), box-shadow .32s var(--ease); }
+.toneTabs { --x: 0px; --w: 0px; position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sidebar); }
+.toneTabs::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 0; width: var(--w); transform: translateX(var(--x)); border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px #0000001a; transition: width .32s var(--ease), transform .32s var(--ease); pointer-events: none; }
+.toneTabs button { position: relative; border-radius: 999px; padding: 6px 14px; font-size: 13px; line-height: 1.35; color: var(--muted); white-space: nowrap; transition: background .32s var(--ease), color .32s var(--ease), box-shadow .32s var(--ease); }
 .toneTabs button:hover { color: var(--text); }
-.toneTabs button.on { background: var(--card); color: var(--text); font-weight: 650; box-shadow: 0 1px 4px #0000001a; }
+.toneTabs button.on { color: var(--text); font-weight: 650; }
 .toneExample { background: var(--field); border-radius: 15px; padding: 16px 18px; min-height: 132px; font-size: 15px; line-height: 1.55; animation: t3Fade .32s var(--ease) both; }
 .toneApps { margin-top: 10px; }
 .chat { display: grid; gap: 6px; }
@@ -68,12 +69,12 @@
 [data-theme="dark"] .lookPrev { --bg: #191f1c; --rl: #151b18; --cd: #232b27; --ac: #a5d4bc; --tn: #253f33; --t2: #303b35; }
 [data-theme="dark"] .lookPrev.fresh { --bg: #171e2d; --rl: #131b2b; --cd: #202b40; --ac: #b3c7ff; --tn: #293f79; --t2: #4b3b36; }
 .lookPrev i { display: block; }
-.lpRail { background: var(--rl); padding: 8px 6px; display: grid; gap: 5px; align-content: start; }
+.lookPrev .lpRail { background: var(--rl); padding: 8px 6px; display: grid; gap: 5px; align-content: start; }
 .lpRail i { height: 4px; border-radius: 2px; background: var(--t2); }
 .lpRail i:first-child { background: var(--ac); width: 70%; }
-.lpBody { padding: 8px; display: grid; gap: 6px; grid-template-rows: 1fr auto; }
+.lookPrev .lpBody { padding: 8px; display: grid; gap: 6px; grid-template-rows: 1fr auto; }
 .lpHero { border-radius: 6px; background: var(--tn); }
-.lpRow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 16px; }
+.lookPrev .lpRow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 16px; }
 .lpRow i { border-radius: 5px; background: var(--cd); box-shadow: 0 1px 2px #0000001a; }
 .lpRow i:last-child { background: var(--t2); }
 
@@ -88,25 +89,25 @@
 .choice[aria-pressed="true"] { background: var(--tint); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
 .choice[aria-pressed="true"] svg { color: var(--accent); }
 .choice .engineFoot { margin-top: auto; padding-top: 4px; font-style: normal; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dl { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dlBar { width: 90px; max-width: 100%; height: 5px; border-radius: 3px; background: var(--card); overflow: hidden; }
-.dlBar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s var(--ease); }
+.choice .dl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.choice .dlBar { width: 90px; max-width: 100%; height: 5px; border-radius: 3px; background: var(--card); overflow: hidden; }
+.choice .dlBar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s var(--ease); }
 
 /* ---- shortcuts look like fields */
-.keyCap { display: flex; gap: 6px; align-items: center; }
+:is(.settingsPage, .onboard) .keyCap { display: flex; gap: 6px; align-items: center; }
 .keyCap .keyCapBtn { min-width: 160px; justify-content: flex-start; padding: 9px 12px; border: 0; border-radius: var(--r-ctl, 12px); background: var(--field); font-size: 15px; font-weight: 450; font-variant-numeric: tabular-nums; }
 .keyCap .keyCapBtn:hover:not(:disabled) { background: var(--hover); }
 .keyCap .keyCapBtn.live { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); animation: t3Pulse 1.6s ease-in-out infinite; }
 .keyCap .iconBtn { border-radius: 10px; }
 
 /* ---- Groq key, how-to, AI test */
-.groqKey { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-.groqKey input { flex: 1; min-width: 200px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
-.howTo { margin: 4px 0 10px; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
-.howTo b { color: var(--text); }
-.howTo code { padding: 1px 6px; border-radius: 6px; background: var(--field); }
-.howToWrap summary { cursor: pointer; color: var(--accent); font-weight: 600; margin: 6px 0; }
-.aiTest { display: grid; gap: 6px; justify-items: start; margin-top: 6px; }
+:is(.settingsPage, .onboard) .groqKey { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+:is(.settingsPage, .onboard) .groqKey input { flex: 1; min-width: 200px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+:is(.settingsPage, .onboard) .howTo { margin: 4px 0 10px; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+:is(.settingsPage, .onboard) .howTo b { color: var(--text); }
+:is(.settingsPage, .onboard) .howTo code { padding: 1px 6px; border-radius: 6px; background: var(--field); }
+.settingsPage .howToWrap summary { cursor: pointer; color: var(--accent); font-weight: 600; margin: 6px 0; }
+.settingsPage .aiTest { display: grid; gap: 6px; justify-items: start; margin-top: 6px; }
 
 /* ---- privacy list */
 .settingsPage .privacy { list-style: none; display: grid; gap: 10px; }
@@ -115,11 +116,11 @@
 .settingsPage .privacy li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 7px; height: 7px; border-radius: 50%; background: var(--chart); }
 
 /* ---- first-run setup (markup in App.tsx) */
-.onboard { height: 100%; overflow: auto; display: grid; place-items: center; padding: 32px; background: var(--stage); }
-.onboardCard { width: min(640px, 100%); display: grid; gap: 16px; padding: 32px; border-radius: var(--r-card, 24px); background: var(--card); box-shadow: var(--shadow); animation: t3Rise .34s var(--ease) both; }
-.onboardCard h1 { font-size: 30px; font-weight: 750; letter-spacing: -.035em; line-height: 1.15; }
-.onboardCard h1 em { font-style: normal; color: var(--accent); }
-.onboardCard h1:focus { outline: none; }
+#root .onboard { height: 100%; overflow: auto; display: grid; place-items: center; padding: 32px; background: var(--stage); }
+.onboard .onboardCard { width: min(640px, 100%); display: grid; gap: 16px; padding: 32px; border-radius: var(--r-card, 24px); background: var(--card); box-shadow: var(--shadow); animation: t3Rise .34s var(--ease) both; }
+.onboard .onboardCard h1 { font-size: 30px; font-weight: 750; letter-spacing: -.035em; line-height: 1.15; }
+.onboard .onboardCard h1 em { font-style: normal; color: var(--accent); }
+.onboard .onboardCard h1:focus { outline: none; }
 .onboard .lead { color: var(--muted); font-size: 15px; line-height: 1.6; }
 .onboard .nameInput { width: 100%; font-size: 16px; padding: 11px 14px; }
 .onboard .privacy { list-style: none; display: grid; gap: 8px; }
@@ -155,5 +156,5 @@
 @media (max-width: 760px) { .choiceGrid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
   .toneExample, .onboardCard, .keyCap .keyCapBtn.live { animation: none; }
-  .choice, .lookTile, .toneTabs button, .dots span, .dlBar i, .micBlock .meter span { transition: none; }
+  .choice, .lookTile, .toneTabs button, .toneTabs::before, .dots span, .dlBar i, .micBlock .meter span { transition: none; }
 }

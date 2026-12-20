@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cleanup } from '../../../shared/cleanup'
 import { TRIGGER_KEYS, type AppState, type Settings, type Style } from '../../../shared/types'
 import { api } from '../api'
@@ -109,6 +109,12 @@ export function StylePage({ s, update }: P) {
   const [find, setFind] = useState('')
   const [repl, setRepl] = useState('')
   const [rx, setRx] = useState(false)
+  // sliding pill under the active app tab
+  const tabsRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const b = tabsRef.current?.querySelector<HTMLElement>('[aria-selected=true]')
+    if (b) (tabsRef.current!.style.setProperty('--x', `${b.offsetLeft}px`), tabsRef.current!.style.setProperty('--w', `${b.offsetWidth}px`))
+  }, [tab])
   return (
     <div className="page stylePage">
       <PageHead title="Style" sub="Choose how Murmur writes in your apps." />
@@ -155,7 +161,7 @@ export function StylePage({ s, update }: P) {
       <Card>
         <CardTitle icon={<Glyph name="mail" />} title="Tone per app" desc="Murmur sees which app you’re in. Pick a tone for each kind." tone="c3" />
         <div className="toneBar">
-          <div className="toneTabs" role="tablist" aria-label="App type" onKeyDown={arrowNav}>
+          <div className="toneTabs" ref={tabsRef} role="tablist" aria-label="App type" onKeyDown={arrowNav}>
             {CATS.map((c) => (
               <button key={c.id} id={`toneTab-${c.id}`} role="tab" aria-selected={tab === c.id} aria-controls="tonePanel" tabIndex={tab === c.id ? 0 : -1} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>
                 {c.label}
@@ -397,6 +403,7 @@ export function SettingsPage({ s, update }: P) {
             <button className="btn" onClick={() => update({ onboarded: false })}>
               Run setup again
             </button>
+            {/* TODO(merge): "Compare typing to speaking speed" button here, opening <SpeedTest onDone={…} /> from './speedtest' (builder W) in a card/modal. */}
           </Row>
         </Card>
 
