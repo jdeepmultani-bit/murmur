@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cleanup, fuzzyDictionary, resolveStyle, type CleanupOptions } from './cleanup'
 import { toBritish } from './british'
+import { defaultThreads } from './types'
 import { HotkeyMachine } from './hotkeyMachine'
 
 const base: CleanupOptions = { british: true, rewrite: true, style: 'neutral', vocabulary: [], replacements: [], snippets: [], customRules: [] }
@@ -176,5 +177,41 @@ describe('fuzzy dictionary', () => {
   it.each(['a murder in the dark', 'we need a better cure', 'the other jade is deep', 'a simple cider press', 'this is mere murmuring'])('leaves %s alone', (a) => expect(fuzzyDictionary(a, terms)).toBe(a))
   it('ignores short, lowercase-only and empty terms', () => {
     expect(fuzzyDictionary('a cypher here', ['cipher', 'Zed', ''])).toBe('a cypher here')
+  })
+})
+
+describe('review fixes', () => {
+  const T = ['Cipher', 'Jaideep', 'Adrosity', 'Murmur', 'Obsidian', 'Stripe', 'Claude', 'Linear', 'Projects', 'Monday Plan']
+  it.each([
+    'I add rosy tea', 'the project is late', 'we plan it',
+    'a striped shirt', 'strike', 'strife', 'strip', 'the striper', 'cloud storage', 'cloudy', 'clause', 'Claudia',
+    'the murmurs in the crowd', 'Ciphers', 'notions', 'lineal', 'see Obsydian Smith here', 'github.com/me/cipher-app', 'mail me@cypher.com'
+  ])('fuzzy leaves %s alone', (a) => expect(fuzzyDictionary(a, T)).toBe(a))
+  it('fuzzy keeps neighbours and fixes only the near miss', () => {
+    expect(fuzzyDictionary('obsidian is a rock', T)).toBe('Obsidian is a rock')
+    expect(fuzzyDictionary('on monday plan it', T)).toBe('on Monday Plan it')
+  })
+  it('fuzzy index handles 5000 terms x 1300 words fast', () => {
+    const terms = Array.from({ length: 5000 }, (_, i) => `Zq${i.toString(36)}xyzw`)
+    const text = Array.from({ length: 1300 }, (_, i) => `word${i % 50}x`).join(' ')
+    const t0 = performance.now()
+    fuzzyDictionary(text, terms)
+    expect(performance.now() - t0).toBeLessThan(300)
+  })
+  const safe = { rewrite: false }
+  it.each([
+    'I had a coffee, I mean honestly.', 'I spoke to Sarah, I mean seriously.', "It's on the table, I mean literally.",
+    'We talked about money, I mean basically.', 'I told her, I mean obviously.', 'I did it, I mean, mostly.', 'It was good, I mean really good.',
+    'No wait times were long.', 'Please scratch that itch.', 'We can wait no matter what.'
+  ])('self-correction leaves %s', (a) => expect(c(a, safe)).toBe(a))
+  it.each([
+    ['It costs 20 pounds, I mean 30.', 'It costs 30 pounds.'],
+    ['I spoke to Sarah, I mean Emma.', 'I spoke to Emma.']
+  ])('self-correction %s', (a, b) => expect(c(a, safe)).toBe(b))
+  it('does not recase terms in URLs', () => {
+    expect(c('see github.com/me/cipher-app now', { ...safe, vocabulary: ['Cipher'] })).toBe('See github.com/me/cipher-app now')
+  })
+  it('default threads are even and within 2..8', () => {
+    expect([1, 4, 6, 10, 12, 32].map(defaultThreads)).toEqual([2, 2, 2, 4, 6, 8])
   })
 })

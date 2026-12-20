@@ -30,9 +30,9 @@ describe('groqTranscribe failure kinds', () => {
 })
 
 describe('cleanMaxTokens', () => {
-  it('scales with words and gives reasoning models a bigger margin', () => {
-    expect(cleanMaxTokens('one two three four five six seven eight nine ten')).toBe(14 + 32)
-    expect(cleanMaxTokens('a b', true)).toBe(3 + 256)
+  it('2 tokens per word plus a margin, more for reasoning models, capped', () => {
+    expect(cleanMaxTokens('one two three four five six seven eight nine ten')).toBe(20 + 64)
+    expect(cleanMaxTokens('a b', true)).toBe(4 + 64 + 512)
     expect(cleanMaxTokens('word '.repeat(5000))).toBe(4000)
   })
 })

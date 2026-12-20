@@ -18,6 +18,7 @@ export async function stt(audio: Uint8Array): Promise<string> {
   return dropPhantomThanks(await sttRaw(audio), audio)
 }
 async function sttRaw(audio: Uint8Array): Promise<string> {
+  if (localFirst() && engine.status.state === 'starting') toOverlay('note', { message: 'Speech engine starting…' }) // the first dictation waits for the model to load
   const mode = db.settings.engineMode
   const key = groqKey()
   if (mode === 'groq' || mode === 'groqThenLocal') {
@@ -154,15 +155,16 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
   const test = S.testSession?.id === id ? S.testSession : null
   if (test) S.testSession = null
   try {
-    if (durationMs < 250 || peak < 0.0008) {
+    if (durationMs < 250 || peak < 0.0015) {
       logTo('timing.log', `no paste: ${durationMs < 250 ? 'too short' : 'too quiet'} (${durationMs}ms, peak ${peak.toFixed(4)})`)
       return void (test?.done({ text: '' }), toOverlay('empty'))
     }
     toOverlay('processing')
     const tAudio = Date.now()
     const pre = Promise.all(S.pre).then((parts) => {
+      prefix = parts.filter((p) => p !== null).join(' ') // a failed chunk must not take the earlier chunks' text with it
       if (parts.includes(null)) throw new Error('Transcription failed')
-      return (prefix = parts.join(' '))
+      return prefix
     })
     pre.catch(() => {}) // the failure is reported through transcribeAndClean
     const { raw, text, fx, ms } = await transcribeAndClean(audio, mime, S.targetApp, pre, S.targetTitle)
