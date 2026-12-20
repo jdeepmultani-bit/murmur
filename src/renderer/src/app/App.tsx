@@ -82,7 +82,7 @@ export function App() {
               </button>
             </div>
           </aside>
-          <main className={`content ${page === 'home' ? 'home' : ''}`} key={page}>
+          <main className={`content ${page === 'home' || page === 'notes' ? page : ''}`} key={page}>
             {s.engine.state !== 'ready' && page !== 'settings' && (
               <div className={`banner ${s.engine.state === 'error' ? 'warn' : ''}`}>
                 <Icon name="shield" size={16} />

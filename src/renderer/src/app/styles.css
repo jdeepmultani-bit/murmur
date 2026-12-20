@@ -68,6 +68,7 @@ svg { flex: none; }
 .paused .statusDot { background: transparent; }
 .content { min-width: 0; min-height: 0; overflow: auto; padding: 34px var(--gutter) 48px; background: var(--paper); }
 .content.home { padding-top: 40px; }
+.content.notes { padding: 0; overflow: hidden; }
 .page { max-width: 960px; display: grid; gap: 24px; align-content: start; }
 .page.tight { gap: 0; }
 .page.tight .pageHead { margin-bottom: 22px; }
