@@ -80,8 +80,8 @@ function lastSentenceEnd(s: string): number {
   for (const m of s.matchAll(/[.!?](?=\s)|\n/g)) idx = m.index!
   return idx
 }
-const SCRATCH = /[\s,]*\b(?:scratch that|delete that|strike that)\b(?=\s*(?:[,.;:!?]|$)|\s+(?:I|I'm|I'll|we|let's|let|it|so|now|okay|ok|instead|actually)\b)[\s,.;:!?]*/i // not "scratch that itch"
-const FIX = /[\s,]*\b(?:no,? wait|wait,? no|sorry,? I meant?|or rather)\b(?!\s+(?:times?|list|room|period|for|until|till|while|matter|one|way|longer|more|need|idea|doubt|problems?|thanks?)\b)[\s,.;:!?]*/i
+const SCRATCH = /(?<=(?:^|[,.;:!?\n])\s*)[\s,]*\b(?:scratch that|delete that|strike that)\b(?=\s*(?:[,.;:]|$)|\s+(?:I|I'm|I'll|we|let's|let|it|so|now|okay|ok|instead|actually)\b)[\s,.;:!?]*/i // starts its clause and ends it: not "scratch that itch", "please delete that, it's spam", "can you delete that?"
+const FIX = /[\s,]*\b(?:(?<!\b(?:is|was|be|been|there's|it's|had|has|have|with)\s+)no,? wait|wait,? no|sorry,? I meant?(?!\s+(?:to|it)\b)|or rather)\b(?!\s+(?:times?|list|room|period|for|until|till|while|matter|one|way|longer|more|need|idea|doubt|problems?|thanks?)\b)[\s,.;:!?]*/i
 // Softer cues ("I saw a dog. Oh no, a cat."). They are also ordinary speech ("oh no, the server is down"), so they only act when a short replacement lines up with a word already said.
 const FIX_SOFT = /[\s,]*\b(?:oh,? no|no,? no|oh,? sorry|sorry|oops|whoops|actually,? no|I mean)\b[\s,.;:!?]*/gi
 const SOFT_MAX = 4
@@ -145,6 +145,7 @@ export function corrections(t: string, c?: { n: number }): string {
     while (i >= 0 && norm(words[i]) !== a) i--
     // restating: a longer replacement is fine when it swaps a span of about the same length ("I've written X. Sorry, I've spoken Y")
     if (i >= 0 && repl.length > SOFT_MAX && words.length - i < repl.length - 2) i = -1
+    if (i >= 0 && i === words.length - 1 && repl.length > 1 && norm(repl[0]) === norm(words[i]) && iMean) i = -1 // "turned 18, I mean 18 is a big deal" repeats the word, changes nothing
     // "It was Monday, I mean it was hard": after "I mean" the first changed word must be the same kind of slot (day, number, name) as the one it replaces
     if (i >= 0 && iMean && !/\bno$/i.test(before)) { // "no I mean ..." is an explicit correction
       let k = 0
@@ -160,8 +161,8 @@ export function corrections(t: string, c?: { n: number }): string {
       while (s < repl.length - 1 && s < words.length && norm(repl[repl.length - 1 - s]) === norm(words[words.length - 1 - s])) s++
       if (s >= 1 && repl.length - s <= 3 && (!iMean || repl.length - s >= 2) && words.length - s - 1 >= 0) i = words.length - s - 1
     }
-    // an unfinished fragment ("...with me. Dear, I mean, sincerely from JD") is replaced whole
-    if (i < 0 && words.length && words.length <= 2 && repl.length <= 6 && (/^\s*,/.test(m[0]) || !/[.!?]$/.test(words[words.length - 1]))) i = 0
+    // an unfinished fragment ("...with me. Dear, I mean, sincerely from JD") is replaced whole; not after a bare "sorry" ("I'm sorry, I can't come")
+    if (i < 0 && words.length && words.length <= 2 && repl.length <= 6 && !/^[\s,]*sorry/i.test(m[0]) && (/^\s*,/.test(m[0]) || !/[.!?]$/.test(words[words.length - 1]))) i = 0
     // "Tuesday, I mean Wednesday" / "20 pounds, I mean 30": a lone word with nothing in common is swapped only for the same kind of word
     if (i < 0 && /^[\s,]*(?:I mean|actually)/i.test(m[0]) && repl.length === 1 && words.length > 1) {
       const j = NUM_RE.test(repl[0]) ? words.findLastIndex((w) => NUM_RE.test(w)) : -1
@@ -236,7 +237,10 @@ function slotFix(t: string, c?: { n: number }): string {
     const aligned = j >= 0 && tail.length > 0 && tail.every((w, i) => norm(w) === norm(words[j + 1 + i] ?? ''))
     // "to £1,999, no £2,449 per year or ...": mid-sentence, a number or day ending the clause is replaced and the rest carries on
     if (!midSentence && stop && /,/.test(stop[0])) continue // "I emailed Priya. Sorry, Sam, I forgot.": a new sentence must be the whole correction
-    const carry = !aligned && midSentence && kind !== 'name' && j === words.length - 1
+    // "40, no 40 is too much" / "Monday, no Tuesday was the release": a repeat, or a slot that starts a new clause, is no correction
+    if (j >= 0 && norm(rep[0]) === norm(words[j])) continue
+    const carry = !aligned && midSentence && kind !== 'name' && j === words.length - 1 && !/^(?:is|was|are|were|will|would|has|had|have|can|could|should|does|did)$/i.test(rep[1] ?? '')
+    if (kind === 'name' && stop?.[0] === ',' && !/,\s*$/.test(m[0])) continue // "I emailed John, sorry Dave, I'll do yours next" talks to Dave
     if (j < 0 || (!carry && (rep.length > 3 || (kind === 'name' && rep.length > 1) || (!aligned && !tail.every((w) => SLOT_TAIL.has(w.toLowerCase())))))) continue
     if (c) c.n++
     const punct = /[,;:]*$/.exec(words[j + (aligned ? tail.length : 0)])![0]
@@ -259,7 +263,8 @@ function itWas(t: string, c?: { n: number }): string {
     IT_WAS.lastIndex = 0
     let m: RegExpExecArray | null
     while ((m = IT_WAS.exec(t))) {
-      if (!m[1].trim() && !m[2]) continue // no cue, no contrast: an ordinary "it was" sentence
+      // an explicit contrast only: "wasn't X, it was Y", or "no, it was" + a noun or slot ("No, it was fine." / "actually it was worth it" are answers)
+      if (!m[2] && !(/\bno\b/i.test(m[1]) && (/^(?:a|an|the|my|our|your|his|her|their|some|this|that)\s/i.test(m[3]) || slotKind(m[3].split(/\s+/)[0], true)))) continue
       let before = t.slice(0, m.index).replace(/[\s.!?,]+$/, '')
       before = before.replace(/(?:,?\s+(?:and|but|so|then))?\s+I$/i, '') // cut-off "...and I" before the correction
       const end = lastSentenceEnd(before + ' ') + 1
@@ -305,22 +310,25 @@ function restated(t: string, c?: { n: number }): string {
 // ---- 3. fillers ---------------------------------------------------------------
 // commas Whisper puts around a filler are pause artefacts: they go with it ("we should, uh, meet" -> "we should meet")
 const FILLER = /(?:,\s*)?(?<![\p{L}'’-])(?:u+m+|u+h+m*|e+r+m+|e+r|a+h+|h+m+|m{2,})(?![\p{L}'’-])(?:\s*,)?/giu
+const KEEP_FILLER = /E+R+M*/ // capital-R "ER" is the hospital ward; "er", "Er," and "erm" are fillers
 const SOFT_FILLER = /,\s*(?:you know|like|I mean|sort of|kind of)\s*,/gi
 const STUTTER = /(?<![\p{L}'’])([\p{L}'’]+)(?:\s+\1)+(?![\p{L}'’])/giu
 const KEEP_REPEAT = new Set(['that', 'had', 'is', 'very', 'really', 'so', 'no', 'bye', 'ha', 'yes', 'yeah', 'well', 'now', 'go', 'there'])
-// Spoken padding that is never content: ", like," / ", you know," between commas, a leading "basically", a doubled "kind of kind of".
-// Always on (offline must read clean); "I like bread", "it looks like", "you know what I mean?" are not between commas and stay.
+// Spoken padding that is never content: ", like," / ", you know," between commas, a leading "basically," / "like," with its comma, a doubled "kind of kind of".
+// Always on, even with rewrite off (offline must read clean), so only the pause-marked forms go: "I like bread", "it looks like",
+// "you know what I mean?", "Basically the plan works." (no comma: it carries meaning) and ", like, three words" (before an amount it means "about") stay.
+const AMOUNT = '\\d|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|a (?:few|couple|dozen|hundred|thousand)|half|hundreds|thousands'
 export function speechFillers(t: string, c?: { n: number }): string {
   const hit = (r: string) => (c && c.n++, r)
   return t
-    .replace(/,\s*(?:like|you know|basically|literally)\s*,/gi, () => hit(','))
-    .replace(/(^|[.!?]\s+|\bso\s+)(?:basically,?|like,)\s+/gi, (_, a: string) => hit(a))
+    .replace(new RegExp(`,\\s*(?:like|you know|basically|literally)\\s*,(?!\\s*(?:${AMOUNT})\\b)`, 'gi'), () => hit(','))
+    .replace(/(^|[.!?]\s+|\bso\s+)(?:basically|like),\s+/gi, (_, a: string) => hit(a))
     .replace(/(?<![\p{L}'’])(kind of|sort of|you know|I mean|I think)(?:[\s,]+\1)+(?![\p{L}'’])/giu, (_, w: string) => hit(w))
 }
 
 export function fillers(t: string, c?: { n: number }, rewrite = true): string {
   const hit = (r: string) => (c && c.n++, r)
-  t = t.replace(FILLER, (m, off: number, all: string) => hit(/^,.*,$/s.test(m) && /\b(?:hi|hello|hey|dear)\s+[\p{L}'’-]+$/iu.test(all.slice(0, off)) ? ',' : '')) // "Hi Sarah, um, thanks" keeps the greeting comma
+  t = t.replace(FILLER, (m, off: number, all: string) => KEEP_FILLER.test(m) ? m : hit(/^,.*,$/s.test(m) && /\b(?:hi|hello|hey|dear)\s+[\p{L}'’-]+$/iu.test(all.slice(0, off)) ? ',' : '')) // "Hi Sarah, um, thanks" keeps the greeting comma
   return rewrite ? t.replace(SOFT_FILLER, () => hit(',')).replace(STUTTER, (m, w: string) => (KEEP_REPEAT.has(w.toLowerCase()) ? m : hit(w))) : t
 }
 
@@ -353,7 +361,7 @@ export function spokenAddresses(t: string): string {
     .replace(new RegExp(`(?<![\\w.@])([a-z0-9._+-]+) at ([a-z0-9-]+\\.${TLD}(?:\\.[a-z]{2})?)\\b`, 'gi'), (m, local: string, host: string) =>
       /[._\d]/.test(local) || (!COMMON_WORDS.has(local.toLowerCase()) && /^(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton(?:mail)?|me)\./i.test(host)) ? `${local}@${host}` : m)
     .replace(new RegExp(`\\b([a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.${TLD}(?:/[\\w-]+)*) slash ([\\w-]+)`, 'gi'), '$1/$2')
-    .replace(/(\b(?:api|server|request|endpoint|call|it)\b[^.!?\n]{0,30}?\b(?:returned|returns|threw|throws)) to (?=[1-5]\d\d\b)/gi, '$1 a ')
+    .replace(/(\b(?:api|server|request|endpoint|call)\b[^.!?\n]{0,30}?\b(?:returned|returns|threw|throws)) to (?=[1-5]\d\d\b)/gi, '$1 a ')
     .replace(/(\b(?:max(?:imum)?|up to|retry|retries|attempts?)\s+(?:of\s+)?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+)tribes\b/gi, '$1tries') // misheard "max 5 tries"
     // "£20 a month which is 17% cheaper": "which is/means..." after an amount (money, %, unit) adds a remark, so it takes a comma; a bare number ("the 2 which you like", "in 2024 which") is left alone
     .replace(/((?:[£$€]\d[\d,.]*[km]?|\b\d[\d,.]*\s*(?:%|percent\b|pounds\b|dollars\b|euros\b))(?:\s+(?:a|an|per|each)\s+(?:month|year|week|day|hour|user|seat))?) which (?=(?:is|means|works out|saves|comes to)\b)/gi, '$1, which ')
