@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { describe, expect, it } from 'vitest'
-import { joinSegments, silentWav, WhisperEngine } from './stt'
+import { joinSegments, padShortWav, silentWav, WhisperEngine } from './stt'
 
 const exeDir = path.resolve(__dirname, '../../vendor/whisper/Release')
 const model = path.resolve(__dirname, '../../vendor/models/ggml-small.en-q5_1.bin')
@@ -39,4 +39,16 @@ describe.skipIf(!have)('local whisper.cpp', () => {
       eng.stop()
     }
   }, 60_000)
+})
+
+describe('padShortWav', () => {
+  it('pads a short clip to 1.2 s with a valid header, leaves long clips alone', () => {
+    const p = padShortWav(silentWav(500))
+    expect(p.length).toBe(44 + 32 * 1200)
+    const v = new DataView(p.buffer)
+    expect(v.getUint32(40, true)).toBe(32 * 1200)
+    expect(v.getUint32(4, true)).toBe(36 + 32 * 1200)
+    const long = silentWav(2000)
+    expect(padShortWav(long)).toBe(long)
+  })
 })

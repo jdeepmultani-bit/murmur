@@ -3,6 +3,7 @@ import type { CustomRule, Replacement, Snippet, Style, Settings } from './types'
 import { categoryOf } from './appCategory'
 import { toBritish } from './british'
 import { autoList, emailLayout } from './layout'
+import { COMMON_WORDS } from './commonWords'
 
 export interface CleanupOptions {
   language?: string // Whisper's detected/forced language; English-only rules are skipped otherwise
@@ -84,6 +85,7 @@ const FIX = /[\s,]*\b(?:no,? wait|wait,? no|sorry,? I meant?|or rather)\b[\s,.;:
 // Softer cues ("I saw a dog. Oh no, a cat."). They are also ordinary speech ("oh no, the server is down"), so they only act when a short replacement lines up with a word already said.
 const FIX_SOFT = /[\s,]*\b(?:oh,? no|no,? no|oh,? sorry|sorry|oops|whoops|actually,? no|I mean)\b[\s,.;:!?]*/gi
 const SOFT_MAX = 4
+const NOT_SWAP = new Set(['so', 'but', 'and', 'or', 'it', 'the', 'a', 'i', 'we', 'you', 'they', 'he', 'she', 'that', 'this', 'like', 'well', 'just', 'yes', 'no', 'not', 'is', 'was', 'are', 'one', 'way', 'thanks', 'thank', 'longer', 'more', 'need', 'idea', 'doubt', 'problem', 'matter', 'worries'])
 const LOWER_OK = new Set(['a', 'an', 'the', 'my', 'his', 'her', 'our', 'their', 'your', 'some', 'to', 'for', 'with', 'in', 'on', 'at', 'of', 'and', 'or', 'but', 'two', 'three', 'one', 'this', 'that'])
 export function corrections(t: string, c?: { n: number }): string {
   let m: RegExpExecArray | null
@@ -129,6 +131,12 @@ export function corrections(t: string, c?: { n: number }): string {
     const cut = lastSentenceEnd(before) + 1
     const words = before.slice(cut).trim().split(/\s+/).filter(Boolean)
     const a = repl.length ? norm(repl[0]) : ''
+    const iMean = /^[\s,]*I mean/i.test(m[0])
+    // "I mean" is also a filler ("it was good I mean really good"): it only corrects after a comma or a full stop
+    if (iMean && !m[0].includes(',') && !/([.!?;]|\bno)$/i.test(before)) {
+      pos = m.index + m[0].length
+      continue
+    }
     let i = words.length - 1
     while (i >= 0 && norm(words[i]) !== a) i--
     // restating: a longer replacement is fine when it swaps a span of about the same length ("I've written X. Sorry, I've spoken Y")
@@ -141,6 +149,8 @@ export function corrections(t: string, c?: { n: number }): string {
     }
     // an unfinished fragment ("...with me. Dear, I mean, sincerely from JD") is replaced whole
     if (i < 0 && words.length && words.length <= 2 && repl.length <= 6 && (/^\s*,/.test(m[0]) || !/[.!?]$/.test(words[words.length - 1]))) i = 0
+    // "Tuesday, I mean Wednesday" / "Tuesday, actually no, Wednesday": one new word with nothing in common replaces the last word
+    if (i < 0 && /^[\s,]*(?:I mean|actually)/i.test(m[0]) && repl.length === 1 && words.length > 1 && !NOT_SWAP.has(a) && !/^(?:what|that|this|if|you|do|did|does|exactly|know)$/i.test(words[words.length - 1])) i = words.length - 1
     if (!repl.length || repl.length > 8 || !words.length || i < 0) {
       pos = m.index + m[0].length
       continue
@@ -153,7 +163,7 @@ export function corrections(t: string, c?: { n: number }): string {
     t = head + (head && !/\s$/.test(head) && sentence ? ' ' : '') + sentence + rest
     pos = head.length
   }
-  return restated(itWas(t, c), c).replace(/(?<=[\p{L}\p{N}])[ ,]*\bI mean\b(?=\s*(?:,|[.!?]|$))/giu, () => (c && c.n++, '')) // "to the dog I mean, and" -> "to the dog, and"
+  return restated(itWas(t, c), c).replace(/(?<!\b(?:what|that|this|if|you|do|did|does|exactly|know))(?<=[\p{L}\p{N}])[ ,]*\bI mean\b(?=\s*,)/giu, () => (c && c.n++, '')) // "to the dog I mean, and" -> "to the dog, and"
 }
 
 // "...from the supermarket. No, actually, it was a store in Sainsbury's." / "It wasn't a shop, it was a supermarket."
@@ -229,6 +239,83 @@ export function dictionary(t: string, replacements: Replacement[], vocabulary: s
   return t
 }
 
+// Near-miss spellings of known terms ("cypher" -> "Cipher", "jay deep" -> "Jaideep", "add rosity" -> "Adrosity"). Conservative:
+// terms of 5+ letters that are capitalised or multi-word, and the heard text must not be an ordinary English word.
+const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}]/gu, '')
+/** Rough sound-alike key: ph=f, ck=k, soft c=s, z=s, y=i, doubled letters collapsed, vowels after the first letter dropped. */
+export function phoneticKey(w: string): string {
+  const k = w.toLowerCase().replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/c(?=[eiy])/g, 's').replace(/[cq]/g, 'k').replace(/[zx]/g, 's').replace(/y/g, 'i').replace(/(.)\1+/gu, '$1')
+  return k[0] + k.slice(1).replace(/[aeiou]+/g, '')
+}
+function editDist(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prev = cur
+  }
+  return prev[b.length]
+}
+interface Fz { term: string; n: string; pk: string }
+let fzCache: { key: string; list: Fz[] } = { key: '', list: [] }
+const fuzzyTerms = (terms: string[]): Fz[] => {
+  const key = terms.join('\u0001')
+  if (fzCache.key !== key) {
+    const seen = new Set<string>()
+    const list: Fz[] = []
+    for (const raw of terms) {
+      const term = raw.trim()
+      const n = letters(term)
+      if (n.length < 5 || seen.has(n) || !/^[\p{L}\p{N}' -]+$/u.test(term) || !(/\p{Lu}/u.test(term) || /\s/.test(term))) continue
+      seen.add(n)
+      list.push({ term, n, pk: phoneticKey(n) })
+    }
+    fzCache = { key, list }
+  }
+  return fzCache.list
+}
+export function fuzzyDictionary(t: string, terms: string[], c?: { n: number }): string {
+  const list = fuzzyTerms(terms)
+  if (!list.length) return t
+  const toks = [...t.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ s: m[0], i: m.index!, e: m.index! + m[0].length }))
+  let out = ''
+  let at = 0
+  for (let i = 0; i < toks.length; ) {
+    let hit: { term: string; end: number; len: number } | null = null
+    for (let n = Math.min(3, toks.length - i); n >= 1 && !hit; n--) {
+      const span = toks.slice(i, i + n)
+      if (!span.every((x) => /^\p{L}+$/u.test(x.s)) || span.some((x, k) => k && !/^[ \t-]+$/.test(t.slice(span[k - 1].e, x.i)))) continue
+      const heard = span.map((x) => x.s).join('')
+      const g = heard.toLowerCase()
+      if (g.length < 4) continue
+      const common = COMMON_WORDS.has(g)
+      const max = (len: number) => (len <= 7 ? 1 : 2)
+      let best: Fz | null = null
+      let bd = 9
+      for (const f of list) {
+        if (Math.abs(f.n.length - g.length) > 3) continue
+        const d = editDist(g, f.n, max(f.n.length))
+        const ok = g === f.n || (!common && ((d <= max(f.n.length) && g[0] === f.n[0]) || (f.pk.length >= 3 && phoneticKey(g) === f.pk)))
+        if (ok && d < bd) (best = f), (bd = d)
+      }
+      if (best && heard !== best.term && !(n === 1 && span[0].s === best.term)) hit = { term: best.term, end: span[n - 1].e, len: n }
+      else if (best && heard === best.term) hit = { term: heard, end: span[n - 1].e, len: n } // already right: skip over it
+    }
+    if (!hit) {
+      i++
+      continue
+    }
+    if (t.slice(toks[i].i, hit.end) !== hit.term) {
+      out += t.slice(at, toks[i].i) + hit.term
+      at = hit.end
+      if (c) c.n++
+    }
+    i += hit.len
+  }
+  return out + t.slice(at)
+}
+
 // ---- 5. custom rules ----------------------------------------------------------
 export function customRules(t: string, rules: CustomRule[], c?: { n: number }): string {
   for (const r of rules) {
@@ -249,6 +336,8 @@ export function customRules(t: string, rules: CustomRule[], c?: { n: number }): 
 }
 
 // ---- 6. tidy ------------------------------------------------------------------
+// weekdays and months are always capitalised; 'may' and 'march' are also ordinary words so they stay
+const DAYS = /(?<![\p{L}\p{N}'’])(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|september|october|november|december)(?![\p{L}\p{N}'’])/giu
 export function tidy(t: string, english: boolean): string {
   t = t
     .replace(/\r/g, '')
@@ -263,6 +352,7 @@ export function tidy(t: string, english: boolean): string {
     .replace(/([,;!?])(?=\p{L})/gu, '$1 ')
     .replace(/(^|[.!?] |\n)[ ,;:]+/g, '$1')
   if (english) t = t.replace(/(?<![\p{L}\p{N}'’])i(?=[\s,.;:!?'’]|$)/gu, 'I')
+  if (english) t = t.replace(DAYS, (w) => w[0].toUpperCase() + w.slice(1))
   return t.replace(/(^|[.!?] +|\n(?:- )?)(\p{Ll})/gu, (_, a: string, b: string) => a + b.toUpperCase()).trim()
 }
 
@@ -318,6 +408,7 @@ export function cleanupWithStats(raw: string, o: CleanupOptions): { text: string
   const c = { cmd: { n: 0 }, cor: { n: 0 }, fil: { n: 0 }, dic: { n: 0 }, rul: { n: 0 } }
   if (english) t = fillers(corrections(spokenCommands(t, c.cmd), c.cor), c.fil, !!o.rewrite)
   t = dictionary(t, o.replacements, o.vocabulary, c.dic)
+  if (english) t = fuzzyDictionary(t, [...o.vocabulary, o.name ?? ''], c.dic)
   if (english && o.british && o.rewrite) {
     const before = words(t)
     t = toBritish(t)

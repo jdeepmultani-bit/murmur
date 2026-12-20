@@ -13,6 +13,18 @@ export type EngineStatus = { state: 'starting' | 'ready' | 'error'; model: strin
 /** whisper-server joins segments with "\n " and a leading space. */
 export const joinSegments = (t: string): string => t.replace(/\s+/g, ' ').trim()
 
+/** whisper.cpp returns no text for audio under 1 s ("input is too short"), so a quick 2-word phrase is padded with silence. */
+export function padShortWav(wav: Uint8Array, minMs = 1200): Uint8Array {
+  const need = 32 * minMs
+  if (wav.length <= 44 || wav.length - 44 >= need) return wav
+  const b = new Uint8Array(44 + need)
+  b.set(wav)
+  const v = new DataView(b.buffer)
+  v.setUint32(4, 36 + need, true)
+  v.setUint32(40, need, true)
+  return b
+}
+
 export function silentWav(ms = 1000): Uint8Array {
   const n = 16 * ms * 2
   const b = Buffer.alloc(44 + n)
@@ -140,11 +152,11 @@ export class WhisperEngine implements Transcriber {
         this.crashes = 0 // recover from a crash loop or failed launch on the next request
         void this.start()
       }
-      await Promise.race([this.ready, sleep(20_000).then(() => { throw new Error('Speech engine is still starting, try again in a moment') })])
+      await Promise.race([this.ready, sleep(45_000).then(() => { throw new Error('Speech engine is still starting, try again in a moment') })])
       if (this.status.state !== 'ready') throw new Error(this.status.error ?? 'Speech engine is not ready')
       const t0 = performance.now()
       const fd = new FormData()
-      fd.append('file', new Blob([audio as Uint8Array<ArrayBuffer>], { type: 'audio/wav' }), 'audio.wav')
+      fd.append('file', new Blob([padShortWav(audio) as Uint8Array<ArrayBuffer>], { type: 'audio/wav' }), 'audio.wav')
       fd.append('response_format', 'json')
       fd.append('temperature', '0.0')
       fd.append('language', 'en')

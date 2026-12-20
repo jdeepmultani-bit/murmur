@@ -84,8 +84,10 @@ export function start(fromButton: boolean): void {
   toOverlay('start', { id: S.sessionId, deviceId: db.settings.micDeviceId, sounds: db.settings.sounds })
 }
 
+let tStop = 0 // when the user stopped speaking, for the per-stage timing log
 export function stop(): void {
   if (S.phase !== 'recording') return
+  tStop = Date.now()
   releaseHold()
   S.phase = 'processing'
   machine.sync(false)
@@ -111,19 +113,22 @@ export function cancel(): void {
   toOverlay('cancel')
 }
 
-// No whisper prompt: a comma list of vocabulary/vault terms made whisper copy its Title Case and invent text (benchmark on the user's own audio: WER 22% -> 14%, invented-text clips 11 -> 2). Vocabulary is applied after transcription instead.
+// No whisper prompt: a comma list of vocabulary/vault terms made whisper copy its Title Case and invent text (benchmark on the user's own audio: WER 14% -> 22%, invented-text clips 2 -> 11). Vocabulary is applied after transcription instead (cleanup.ts dictionary).
 
-async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats }> {
+async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix: string | Promise<string> = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats; ms: { stt: number; ai: number } }> {
   const s = db.settings
   const vault = s.vaultSync ? activeVaultTerms(db.vault.terms, s.vaultHidden, s.vocabulary, s.replacements.map((r) => r.to)) : []
   if (s.groqFormat) warmGroq()
-  const tail = { text: audio.length > 44 + 4800 ? await stt(audio) : '', language: 'en' }
-  const tr = { ...tail, text: joinSegments(`${prefix} ${tail.text}`) }
+  const t0 = Date.now()
+  // the tail starts transcribing while earlier chunks may still be pending (Groq runs them in parallel)
+  const [pre, tailText] = await Promise.all([prefix, audio.length > 44 + 4800 ? stt(audio) : ''])
+  const tr = { text: joinSegments(`${pre} ${tailText}`), language: 'en' }
+  const t1 = Date.now()
   const style = resolveStyle(s.styles, exe, title)
   // AI cleanup (optional, Groq): backtracking, false starts, lists, emails like Wispr Flow; its text then gets the normal rules (dictionary, snippets, style)
   const key = groqKey()
-  // 4 words or fewer: nothing for the AI to restructure, the rules are instant
-  const ai =s.groqFormat && key && tr.text.trim().split(/\s+/).length > 4 ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => logTo('timing.log', `ai ${why}`)) : null
+  // under 6 words: nothing for the AI to restructure, the rules are instant
+  const ai = s.groqFormat && key && tr.text.trim().split(/\s+/).length >= 6 ? await groqClean(tr.text, { category: categoryOf(exe, title), style, name: s.userName }, key, (o) => safeEdit(tr.text, o, s.userName), (why) => logTo('timing.log', `ai ${why}`)) : null
   const { text, stats: fx } = cleanupWithStats(ai ?? tr.text, {
     language: tr.language,
     british: s.british,
@@ -137,7 +142,7 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
     email: s.emailLayout === 'anyApp' || (s.emailLayout === 'emailApps' && categoryOf(exe, title) === 'email'),
     name: s.userName
   })
-  return { raw: tr.text, text, fx }
+  return { raw: tr.text, text, fx, ms: { stt: t1 - t0, ai: Date.now() - t1 } }
 }
 
 const wordCount = (t: string) => (t.match(/[\p{L}\p{N}]+/gu) ?? []).length
@@ -149,17 +154,25 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
   const test = S.testSession?.id === id ? S.testSession : null
   if (test) S.testSession = null
   try {
-    if (durationMs < 400 || peak < 0.004) return void (test?.done({ text: '' }), toOverlay('empty'))
+    if (durationMs < 250 || peak < 0.0008) {
+      logTo('timing.log', `no paste: ${durationMs < 250 ? 'too short' : 'too quiet'} (${durationMs}ms, peak ${peak.toFixed(4)})`)
+      return void (test?.done({ text: '' }), toOverlay('empty'))
+    }
     toOverlay('processing')
-    const parts = await Promise.all(S.pre)
-    if (parts.includes(null)) throw new Error('Transcription failed')
-    prefix = parts.join(' ')
-    const { raw, text, fx } = await transcribeAndClean(audio, mime, S.targetApp, prefix, S.targetTitle)
+    const tAudio = Date.now()
+    const pre = Promise.all(S.pre).then((parts) => {
+      if (parts.includes(null)) throw new Error('Transcription failed')
+      return (prefix = parts.join(' '))
+    })
+    pre.catch(() => {}) // the failure is reported through transcribeAndClean
+    const { raw, text, fx, ms } = await transcribeAndClean(audio, mime, S.targetApp, pre, S.targetTitle)
     if (id !== S.sessionId) return // cancelled while transcribing
     if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
-    if (!text) return void toOverlay('empty')
+    if (!text) return void (logTo('timing.log', `no paste: ${raw.trim() ? `cleanup removed everything from "${raw.slice(0, 60)}"` : 'empty transcript'}`), toOverlay('empty'))
     const via = S.sttVia
+    const tPaste = Date.now()
     await insertText(text.endsWith('\n') ? text : text + ' ', db.settings.keepClipboard)
+    logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
     addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: via === 'groq' ? 'groq' : 'local' }, fx)
     S.failed = null
     if (via === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
@@ -167,6 +180,7 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     pushState()
   } catch (e) {
     if (test) return void (test.done({ error: (e as Error).message }), toOverlay('error', { message: (e as Error).message }))
+    logTo('timing.log', `no paste: error: ${(e as Error).message}`)
     S.failed = { audio, mime, app: S.targetApp, title: S.targetTitle, durationMs, prefix }
     toOverlay('error', { message: (e as Error).message || 'Transcription failed' })
     pushState()

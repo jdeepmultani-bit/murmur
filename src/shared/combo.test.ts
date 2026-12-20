@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ComboMachine } from './hotkeyMachine'
+import { ComboMachine, HotkeyMachine } from './hotkeyMachine'
 
 describe('ComboMachine', () => {
   const m = () => new ComboMachine(['Ctrl', 'Meta'], ['Ctrl', 'Alt'])
@@ -72,5 +72,18 @@ describe('ComboMachine safety', () => {
     c.reset() // key-ups lost (e.g. lock screen)
     c.down('Ctrl')
     expect(c.down('Alt')).toEqual(['holdStart'])
+  })
+})
+
+describe('HotkeyMachine short taps', () => {
+  it('quick double tap then a short hold stays hands-free, a hold past holdMs is push-to-talk', () => {
+    const m = new HotkeyMachine(400, 350)
+    m.triggerDown(0); m.triggerUp(80)
+    expect(m.triggerDown(300)).toBe('start')
+    expect(m.triggerUp(380)).toBe('handsfree')
+    const p = new HotkeyMachine(400, 350)
+    p.triggerDown(0); p.triggerUp(80)
+    expect(p.triggerDown(300)).toBe('start')
+    expect(p.triggerUp(700)).toBe('stop')
   })
 })

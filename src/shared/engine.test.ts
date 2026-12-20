@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanup, resolveStyle, type CleanupOptions } from './cleanup'
+import { cleanup, fuzzyDictionary, resolveStyle, type CleanupOptions } from './cleanup'
 import { toBritish } from './british'
 import { HotkeyMachine } from './hotkeyMachine'
 
@@ -130,5 +130,51 @@ describe('whisper artefacts', () => {
     expect(c('Make it faster. Thank you for watching, and I will see you in the next video. Bye.', safe)).toBe('Make it faster. Bye.')
     expect(c('with the YouTube Channel, Click the Like button to subscribe.', safe)).toBe('')
     expect(c('I watched the video yesterday.', safe)).toBe('I watched the video yesterday.')
+  })
+})
+
+describe('self-corrections run by default (rewrite off)', () => {
+  const safe = { rewrite: false }
+  it.each([
+    ["let's meet on tuesday no wait wednesday", "Let's meet on Wednesday"],
+    ["Let's meet on Tuesday, wait no, Wednesday.", "Let's meet on Wednesday."],
+    ['Send it to John, no wait, to Sarah.', 'Send it to Sarah.'],
+    ["Let's meet on Tuesday, scratch that. Let's meet on Friday.", "Let's meet on Friday."],
+    ["Let's meet on Tuesday, I mean Wednesday.", "Let's meet on Wednesday."],
+    ["let's meet on tuesday actually no wednesday", "Let's meet on Wednesday"],
+    ["Meet at 2, actually no, 3.", 'Meet at 3.']
+  ])('%s', (a, b) => expect(c(a, safe)).toBe(b))
+  it.each([
+    'It was good I mean really good.',
+    'That is what I mean.',
+    'You know what I mean, right.',
+    'Actually no one came to the meeting.',
+    'Actually no way, that is great.',
+    'Do you want it? Actually no.',
+    'I mean, it is not great.',
+    'No, wait for me.'.replace('No, wait for me.', 'We can wait. No problem.')
+  ])('leaves ordinary speech alone: %s', (a) => expect(c(a, safe)).toBe(a))
+})
+
+describe('tidy', () => {
+  it('capitalises weekdays and months, and I', () => {
+    expect(c('i will see you on friday in june', { rewrite: false })).toBe('I will see you on Friday in June')
+    expect(c('we may march on', { rewrite: false })).toBe('We may march on')
+  })
+})
+
+describe('fuzzy dictionary', () => {
+  const terms = ['Cipher', 'Jaideep', 'Adrosity', 'Murmur', 'Obsidian']
+  it.each([
+    ['ask cypher about it', 'ask Cipher about it'],
+    ['this is jay deep speaking', 'this is Jaideep speaking'],
+    ['call add rosity today', 'call Adrosity today'],
+    ['say mur mur twice', 'say Murmur twice'],
+    ['open obsidean now', 'open Obsidian now'],
+    ['already Murmur here', 'already Murmur here']
+  ])('corrects %s', (a, b) => expect(fuzzyDictionary(a, terms)).toBe(b))
+  it.each(['a murder in the dark', 'we need a better cure', 'the other jade is deep', 'a simple cider press', 'this is mere murmuring'])('leaves %s alone', (a) => expect(fuzzyDictionary(a, terms)).toBe(a))
+  it('ignores short, lowercase-only and empty terms', () => {
+    expect(fuzzyDictionary('a cypher here', ['cipher', 'Zed', ''])).toBe('a cypher here')
   })
 })

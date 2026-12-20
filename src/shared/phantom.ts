@@ -23,6 +23,7 @@ export function dropPhantomThanks(text: string, wav: Uint8Array): string {
   if (!m) return text
   const { all, tail, ms } = levels(wav)
   const alone = m.index === 0 && m[0].length >= text.trim().length
-  const phantom = alone ? ms < 2000 || all < 0.04 : tail < Math.max(0.02, all * 0.12)
+  // a real loud "Thank you" is a valid short dictation
+  const phantom = alone ? all < 0.04 || (ms < 2000 && all < 0.1) : tail < Math.max(0.02, all * 0.12)
   return phantom ? text.slice(0, m.index).trim() : text
 }

@@ -630,7 +630,7 @@ export function SettingsPage({ s, update }: P) {
           </span>
         </Row>
         <Row label="Model">{s.engine.model}</Row>
-        <Row label="CPU threads" hint="8 is fastest on most PCs. Fewer threads leave more CPU free.">
+        <Row label="CPU threads" hint="Matches your CPU by default. Fewer threads leave more CPU free.">
           <select aria-label="CPU threads" value={st.threads} onChange={(e) => update({ threads: Number(e.target.value) })}>
             {[2, 4, 6, 8, 12].map((n) => (
               <option key={n}>{n}</option>
