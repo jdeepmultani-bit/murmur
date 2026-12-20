@@ -7,13 +7,15 @@ import { WhisperEngine } from './stt'
 import { bundled, curModel, engine, EXE_DIR, groqKey, overlayLog, pushState, res, S, useLocal } from './state'
 import { applySettings } from './windows'
 
-export const notesTranscribe = (a: Uint8Array, o: { language: string; vocabulary: string[] }) => {
+/** Starts the notes engine if it is not running: called when a meeting starts, so the model loads while the first chunk is still being recorded. */
+export function warmNotesEngine(): WhisperEngine {
   if (!S.notesEngine) {
     S.notesEngine = new WhisperEngine(EXE_DIR, curModel(), db.settings.threads)
     void S.notesEngine.start().catch(() => {})
   }
-  return S.notesEngine.transcribe(a, 'audio/wav', o)
+  return S.notesEngine
 }
+export const notesTranscribe = (a: Uint8Array, o: { language: string; vocabulary: string[] }) => warmNotesEngine().transcribe(a, 'audio/wav', o)
 
 /** Frees the notes engine's memory; the next meeting chunk starts it again. */
 export function stopNotesEngine(): void {

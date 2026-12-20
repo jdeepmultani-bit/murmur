@@ -13,7 +13,7 @@ import { bundled, combos, curModel, engine, groqKey, machine, pushState, refresh
 import { buildTrayMenu, createOverlay, isOverlay, showDash, toOverlay, watchDisplays } from './windows'
 import { endDrag } from './drag'
 import { registerIpc } from './ipc'
-import { applyEngine, notesTranscribe, stopNotesEngine } from './engine'
+import { applyEngine, notesTranscribe, stopNotesEngine, warmNotesEngine } from './engine'
 import { cancel, processAudio, ptt, releaseHold, start, stop } from './dictation'
 
 // ---------------------------------------------------------------- lifecycle
@@ -71,7 +71,7 @@ else {
     void refreshGpu() // background re-check every start: catches a new graphics card
     setImmediate(() => (loadLater(), pushState())) // history + meetings: sync disk reads, not needed to dictate
     applyVault(pushState)
-    initMeetings({ transcribe: notesTranscribe, vocabulary: () => [], dictating: () => S.phase !== 'idle', toOverlay, push: pushState, onEnd: stopNotesEngine, isOverlay, aiNotes: async (t) => { const k = groqKey(); return db.settings.groqFormat && k ? groqNotes(t, k) : null } })
+    initMeetings({ transcribe: notesTranscribe, vocabulary: () => [], dictating: () => S.phase !== 'idle', toOverlay, push: pushState, onStart: () => void (useLocal() && warmNotesEngine()), onEnd: stopNotesEngine, isOverlay, aiNotes: async (t) => { const k = groqKey(); return db.settings.groqFormat && k ? groqNotes(t, k) : null } })
     registerIpc()
     setOnEscape(() => endDrag(false))
     S.tray = new Tray(nativeImage.createFromPath(res('tray.png')))

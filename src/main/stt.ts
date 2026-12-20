@@ -104,6 +104,7 @@ export class WhisperEngine implements Transcriber {
     }
     this.set({ state: 'starting' })
     this.port = await freePort()
+    if (this.stopping) throw new Error('Speech engine stopped') // stop() during the wait: do not leave a server nobody will kill
     const args = ['-m', this.modelPath, '--host', '127.0.0.1', '--port', String(this.port), '-t', String(this.threads), '-bs', '1', '-bo', '1', '-sns', '-fa'] // full 30 s context: a shortened -ac window cost accuracy; callers keep each clip under 30 s
     const p = spawn(exe, args, { cwd: this.exeDir, windowsHide: true, stdio: 'ignore' })
     this.proc = p

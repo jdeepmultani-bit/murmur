@@ -21,6 +21,7 @@ export interface MeetingDeps {
   toOverlay: (cmd: string, payload?: Record<string, unknown>) => void
   push: () => void
   isOverlay: (frame: WebFrameMain | null) => boolean // only the overlay recorder may capture system audio
+  onStart?: () => void // meeting opened
   onEnd?: () => void // meeting closed
   aiNotes?: (transcript: string) => Promise<AiNotes | null> // optional Groq notes; the transcript is shared/notes compactTranscript()
 }
@@ -50,6 +51,7 @@ export function startNotes(appName = 'Meeting', title = '', detected = false): v
   backlog = 0
   lastSpeech = now.getTime()
   goneSince = null
+  deps.onStart?.()
   deps.toOverlay('notes', { on: true, id: live.id, deviceId: db.settings.micDeviceId, keepAudio: db.settings.keepMeetingAudio })
   deps.push()
 }
