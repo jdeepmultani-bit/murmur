@@ -18,7 +18,7 @@ export function Overlay() {
   const [handsfreeKeys, setHandsfreeKeys] = useState<string[]>([])
   const [notesKeys, setNotesKeys] = useState<string[]>(['Ctrl', 'Alt', 'N'])
   const [dock, setDock] = useState('right')
-  const [look, setLook] = useState('copper')
+  const [look, setLook] = useState('calm')
   const [theme, setTheme] = useState('system')
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const drag = useRef<{ x: number; y: number; on: boolean } | null>(null)
@@ -83,7 +83,7 @@ export function Overlay() {
             setHandsfreeKeys(m.handsfreeKeys ?? [])
             setNotesKeys(m.notesKeys ?? [])
             setDock(m.dock ?? 'right')
-            setLook(m.look ?? 'copper') // sent from settings once the look setting exists
+            setLook(m.look ?? 'calm') // sent from settings once the look setting exists
             setTheme(m.theme ?? 'system')
             drag.current = null // a drag that ended while the window moved never saw its pointer-up; do not leave the window capturing clicks
             swallowClick.current = false
@@ -229,10 +229,10 @@ export function Overlay() {
           aria-label={phase === 'done' ? 'Inserted' : undefined}
         >
           <span className="tick">
-            <Icon name="check" size={11} stroke={2.2} />
+            <Icon name="check" size={16} stroke={2.2} />
           </span>
           <button className="pbtn cancel" aria-label="Cancel dictation" onPointerDown={(e) => e.stopPropagation()} onClick={() => void api.invoke('dictate:cancel')}>
-            <Icon name="x" size={10} stroke={2} />
+            <Icon name="x" size={14} stroke={2} />
           </button>
           <div ref={wave} className={`wave ${quiet ? 'quiet' : ''}`}>
             {BARS.map((i) => <span key={i} />)}
@@ -245,7 +245,7 @@ export function Overlay() {
             disabled={phase !== 'listening'}
             onClick={() => void api.invoke('dictate:stop')}
           >
-            <Icon name="check" size={10} stroke={2.2} />
+            <Icon name="check" size={14} stroke={2.2} />
           </button>
           <div className="tools">
             <div className="tip mictip">
@@ -259,7 +259,7 @@ export function Overlay() {
                 )}
               </span>
               <button className="mic" aria-label="Start dictation" onClick={() => void api.invoke('dictate:toggle')}>
-                <Icon name="mic" size={14} stroke={2} />
+                <Icon name="mic" size={16} stroke={2} />
               </button>
             </div>
             <div className="tip notetip">
