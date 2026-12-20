@@ -82,6 +82,11 @@ describe('self-corrections', () => {
     expect(cleanup('I have 3 kids. Sorry, 4 kids.', o)).toBe('I have 4 kids.')
     expect(cleanup('The report is late, let me rephrase, the client has not sent the data.', o)).toBe('The client has not sent the data.')
   })
+  it('"I mean" after a complete clause corrects only the same kind of slot', () => {
+    expect(cleanup('It was Monday, I mean it was hard.', o)).toBe('It was Monday, I mean it was hard.')
+    expect(cleanup("Let's meet on Tuesday, I mean Wednesday.", o)).toBe("Let's meet on Wednesday.")
+    expect(cleanup('It was Monday, I mean it was Tuesday.', o)).toBe('It was Tuesday.')
+  })
   it('plain speech survives', () => {
     for (const s of ['I know what I mean.', "No, it's fine.", 'Well what I mean is it should show the update button.', 'This is broken. And what I mean is every single part of the dashboard.', 'We meet on Monday. Sorry, Tuesday works better for them.', 'I have no money for 3 days.', 'The correction was applied on Monday.', 'I said no 3 times.', 'I emailed Priya. Sorry, Sam, I forgot.', 'Like I said, we ship Friday.', 'Like what?'])
       expect(cleanup(s, o)).toBe(s)
@@ -108,6 +113,17 @@ describe('tech words, addresses and fillers', () => {
   it('"returned to 429" is a status code', () => {
     expect(cleanup('API returned to 429, so retry with backoff.', o)).toBe('API returned a 429, so retry with backoff.')
     expect(cleanup('Sales returned to 200 a day.', o)).toBe('Sales returned to 200 a day.')
+  })
+  it('"max 5 tribes" is tries only after a retry/max context', () => {
+    expect(cleanup('Retry with exponential backoff, max 5 tribes, 200 milliseconds base.', o)).toBe('Retry with exponential backoff, max 5 tries, 200 milliseconds base.')
+    expect(cleanup('Give it up to 3 tribes then stop.', o)).toBe('Give it up to 3 tries then stop.')
+    expect(cleanup('We visited 5 tribes in the Amazon.', o)).toBe('We visited 5 tribes in the Amazon.')
+  })
+  it('comma before a non-restrictive "which" after an amount', () => {
+    expect(cleanup('It is £20 a month which is about 17% cheaper.', o)).toBe('It is £20 a month, which is about 17% cheaper.')
+    expect(cleanup('The rate went up 5% which means we pay more.', o)).toBe('The rate went up 5%, which means we pay more.')
+    for (const s of ['Pick the 2 which you like.', 'It was built in 2024 which is when we moved.', 'Tell me which is cheaper.', 'The plan which is cheaper wins.', 'It costs £20, which is fine.'])
+      expect(cleanup(s, o)).toBe(s)
   })
   it('spoken padding goes, real uses stay', () => {
     expect(cleanup('So basically, like, I was thinking, you know, we could kind of kind of move it. I like bread. It looks like rain. You know what I mean?', o)).toBe(

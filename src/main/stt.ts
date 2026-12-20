@@ -4,7 +4,8 @@ import fs from 'fs'
 import net from 'net'
 import path from 'path'
 
-export interface TranscribeOptions { language: string; vocabulary: string[] }
+/** beam: beam-search width for this request (server default is greedy, 1). */
+export interface TranscribeOptions { language: string; vocabulary: string[]; beam?: number }
 export interface Transcript { text: string; language: string }
 /** Swap-in point so engines stay swappable. audio must be 16 kHz mono 16-bit WAV. */
 export interface Transcriber { transcribe(audio: Uint8Array, mime: string, o: TranscribeOptions): Promise<Transcript> }
@@ -161,6 +162,7 @@ export class WhisperEngine implements Transcriber {
       fd.append('response_format', 'json')
       fd.append('temperature', '0.0')
       fd.append('language', 'en')
+      if ((o.beam ?? 1) > 1) fd.append('beam_size', String(o.beam))
       const prompt = o.vocabulary.filter(Boolean).join(', ').slice(0, 800)
       if (prompt) fd.append('prompt', prompt)
       let r: Response
