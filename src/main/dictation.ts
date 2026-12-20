@@ -28,7 +28,7 @@ let clipNoticeDay = '' // the too-loud notice shows once a day, not on every dic
 const RANK = { groq: 0, local: 1, fallback: 2 }
 /** Parallel chunks finish in any order: the dictation's "via" is the worst of its parts (fallback > local > groq). */
 const markVia = (v: keyof typeof RANK): void => void (RANK[v] > RANK[S.sttVia] && (S.sttVia = v))
-// Beam search 5 on a strong GPU: synthetic fast/mumbled/noisy set WER 7.0% -> 5.6% (fast speech no longer truncated: "Book it in..." -> "Okay."), ~+115 ms for 5 s audio on an RX 7800 XT.
+// Beam search 5 on a strong GPU: synthetic fast/mumbled/noisy set WER 7.0% -> 5.6% (fast speech no longer truncated: "Book it in..." -> "Okay."), ~+100 ms for 5 s audio on an RX 7800 XT (idle CPU; with all cores busy greedy 1.2 s, beam 2.5 s).
 // Greedy elsewhere: on CPU it costs seconds. -sns, -nf, best-of 5, high-pass and a neutral prompt measured no better (prompt worse).
 const localOpts = () => ({ language: 'en', vocabulary: [], beam: db.gpu?.strong ? 5 : 1 })
 async function sttRaw(audio: Uint8Array): Promise<string> {

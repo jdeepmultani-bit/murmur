@@ -146,10 +146,13 @@ export function corrections(t: string, c?: { n: number }): string {
     // restating: a longer replacement is fine when it swaps a span of about the same length ("I've written X. Sorry, I've spoken Y")
     if (i >= 0 && repl.length > SOFT_MAX && words.length - i < repl.length - 2) i = -1
     // "It was Monday, I mean it was hard": after "I mean" the first changed word must be the same kind of slot (day, number, name) as the one it replaces
-    if (i >= 0 && iMean) {
+    if (i >= 0 && iMean && !/\bno$/i.test(before)) { // "no I mean ..." is an explicit correction
       let k = 0
       while (k < repl.length && i + k < words.length && norm(repl[k]) === norm(words[i + k])) k++
-      if (k < repl.length && i + k < words.length && slotKind(repl[k], true) !== slotKind(words[i + k], i + k > 0)) i = -1
+      if (k < repl.length && i + k < words.length) {
+        const kind = slotKind(repl[k], true)
+        if (!kind || kind !== slotKind(words[i + k], i + k > 0)) i = -1
+      }
     }
     if (i < 0 && repl.length >= 2 && repl.length <= 5 && words.length) {
       // same ending: "what Whisper's heard. I mean, Murmur has heard" swaps the word before the shared ending
@@ -351,9 +354,9 @@ export function spokenAddresses(t: string): string {
       /[._\d]/.test(local) || (!COMMON_WORDS.has(local.toLowerCase()) && /^(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton(?:mail)?|me)\./i.test(host)) ? `${local}@${host}` : m)
     .replace(new RegExp(`\\b([a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.${TLD}(?:/[\\w-]+)*) slash ([\\w-]+)`, 'gi'), '$1/$2')
     .replace(/(\b(?:api|server|request|endpoint|call|it)\b[^.!?\n]{0,30}?\b(?:returned|returns|threw|throws)) to (?=[1-5]\d\d\b)/gi, '$1 a ')
-    .replace(/(\b(?:max(?:imum)?|up to|retry|retries|attempts?)\s+(?:of\s+)?\d+\s+)tribes\b/gi, '$1tries') // misheard "max 5 tries"
+    .replace(/(\b(?:max(?:imum)?|up to|retry|retries|attempts?)\s+(?:of\s+)?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+)tribes\b/gi, '$1tries') // misheard "max 5 tries"
     // "£20 a month which is 17% cheaper": "which is/means..." after an amount (money, %, unit) adds a remark, so it takes a comma; a bare number ("the 2 which you like", "in 2024 which") is left alone
-    .replace(/((?:[£$€]\d[\d,.]*[km]?|\b\d[\d,.]*\s*(?:%|percent\b|pounds\b|dollars\b|euros\b))(?:\s+(?:a|an|per|each)\s+(?:month|year|week|day|hour|user|seat))?) which (?=(?:is|was|means|works out|saves|comes to)\b)/gi, '$1, which ')
+    .replace(/((?:[£$€]\d[\d,.]*[km]?|\b\d[\d,.]*\s*(?:%|percent\b|pounds\b|dollars\b|euros\b))(?:\s+(?:a|an|per|each)\s+(?:month|year|week|day|hour|user|seat))?) which (?=(?:is|means|works out|saves|comes to)\b)/gi, '$1, which ')
 }
 
 // Without AI, a very long run with no sentence end (> 40 words) gets a full stop before a strong restart cue only. Nothing else is guessed.
