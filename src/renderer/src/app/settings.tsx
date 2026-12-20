@@ -396,7 +396,7 @@ export function SettingsPage({ s, update }: P) {
               value={String(st.unloadModelMin)}
               options={[
                 { value: '0', label: 'Off' },
-                { value: '5', label: '5 min' },
+                { value: '3', label: '3 min' },
                 { value: '10', label: '10 min' },
                 { value: '30', label: '30 min' }
               ]}

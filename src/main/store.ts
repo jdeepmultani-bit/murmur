@@ -34,6 +34,7 @@ export function load(): void {
   db.settings = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>('settings.json', {}) }
   if (!db.settings.settingsV) (db.settings.threads === 8 && (db.settings.threads = DEFAULT_SETTINGS.threads), saveSettings({ settingsV: 2 })) // one time: 8 was the old default, saved for every existing user: let the CPU-based default apply
   if (db.settings.settingsV < 3) (db.settings.unloadModelMin === 0 && (db.settings.unloadModelMin = DEFAULT_SETTINGS.unloadModelMin), saveSettings({ settingsV: 3 })) // one time: 0 was only ever saved before the setting had a UI
+  if (db.settings.settingsV < 4) ([5, 10].includes(db.settings.unloadModelMin) && (db.settings.unloadModelMin = DEFAULT_SETTINGS.unloadModelMin), saveSettings({ settingsV: 4 })) // one time: the old 10 min default (and the dropped 5 min option) become 3 min
   const look = db.settings.look as string
   if (look !== 'calm' && look !== 'fresh') saveSettings({ look: look === 'field' ? 'fresh' : 'calm' }) // 2.0 looks: copper → calm, field → fresh, anything else → calm
   db.stats = migrateStats(readJson<Partial<Stats>>('stats.json', {}))

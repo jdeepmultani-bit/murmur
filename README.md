@@ -112,7 +112,7 @@ Words dictated, speaking pace, time saved and what Murmur fixed. An optional spe
 
 Setup picks the right engine for your PC. A new model is checked (SHA-256) and tested before it replaces your working one.
 
-- **Light on your PC.** About 45 MB in the tray, down from about 300 MB in 1.6.2. After 10 idle minutes the speech model unloads and reloads in about a second on your shortcut.
+- **Light on your PC.** About 45 MB in the tray, down from about 300 MB in 1.6.2. After 3 idle minutes the speech model unloads and reloads in about a second on your shortcut.
 - **Silent updates.** Installed in the background when you are not dictating or in a meeting. Can be turned off.
 
 ## Privacy and Groq
