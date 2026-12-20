@@ -17,7 +17,7 @@ const WEB: [AppCategory, RegExp][] = [
 const CHAT = /whatsapp|telegram|discord|signal|messenger|instagram|wechat|line\b|viber|imessage|snapchat|slack|teams|mattermost|skype/
 
 // Browsers end the window title with their own name ("… - Gmail - Brave"); Edge may add a profile and a zero-width space
-const BROWSER_SUFFIX = /(?:\s+(?:and \d+ more pages?|[-–]\s+(?:personal|work|profile \d+)))*\s+[-–]\s+(?:google chrome|brave|microsoft\W*edge|mozilla firefox|firefox|opera|vivaldi|arc|zen browser|zen|librewolf|waterfox)\s*$/u
+const BROWSER_SUFFIX = /(?:\s+(?:and \d+ more pages?|[-–—]\s+(?:personal|work|profile \d+)))*\s+[-–—]\s+(?:google chrome|brave|microsoft\W*edge|mozilla firefox|firefox|opera|vivaldi|arc|zen browser|zen|librewolf|waterfox)\s*$/u
 
 export function categoryOf(exe: string, title = ''): AppCategory {
   const e = exe.toLowerCase()

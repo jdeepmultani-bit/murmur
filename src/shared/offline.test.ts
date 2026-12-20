@@ -1,6 +1,6 @@
 // Sir's live tests with the AI clean-up off (no key, 429, offline): raw whisper -> what the rules alone must type
 import { describe, expect, it } from 'vitest'
-import { cleanup, type CleanupOptions } from './cleanup'
+import { cleanup, corrections, type CleanupOptions } from './cleanup'
 import { splitSubject } from './layout'
 import { categoryOf } from './appCategory'
 
@@ -16,7 +16,7 @@ describe('email detection in browsers', () => {
     ['brave.exe', 'Inbox (3) - me@gmail.com - Gmail - Brave'],
     ['chrome.exe', 'Inbox (3) - me@gmail.com - Gmail - Google Chrome'],
     ['msedge.exe', 'Mail - Jaideep - Outlook - Personal - Microsoft\u200b Edge'],
-    ['firefox.exe', 'Inbox - me@outlook.com - Outlook — Mozilla Firefox'.replace('—', '-')]
+    ['firefox.exe', 'Inbox - me@outlook.com - Outlook — Mozilla Firefox']
   ])('%s "%s" is email', (exe, title) => expect(categoryOf(exe, title)).toBe('email'))
   it('other pages stay other', () => {
     expect(categoryOf('brave.exe', 'Gmail API docs - Google Search - Brave')).toBe('other')
@@ -61,6 +61,8 @@ describe('lists', () => {
   })
   it('ordinary comma sentences stay sentences', () => {
     expect(cleanup('I went home, ate dinner, and slept.', o)).toBe('I went home, ate dinner, and slept.')
+    expect(cleanup('Meet at 10:30, bring the slides, the laptop and the charger.', o)).toBe('Meet at 10:30, bring the slides, the laptop and the charger.')
+    expect(cleanup('Open https://x.co, then a, b and c.', o)).toBe('Open https://x.co, then a, b and c.')
     expect(cleanup('Note: I will be late, sorry, really sorry.', o)).toBe('Note: I will be late, sorry, really sorry.')
   })
 })
@@ -76,11 +78,12 @@ describe('self-corrections', () => {
     expect(cleanup('Meet at 3pm on Friday, no wait, 4pm.', o)).toBe('Meet at 4pm on Friday.')
     expect(cleanup("It's 9am, actually make that 9.30am, book in the strategy room for the second floor", o)).toBe("It's 9.30am, book in the strategy room for the second floor")
     expect(cleanup('Set the price to £1999, no £2449 per year or £249 a month', o)).toBe('Set the price to £2449 per year or £249 a month')
+    expect(corrections('Set the price to £1,999, no £2,449 per year or £249 a month')).toMatch(/^Set the price to £2, ?449 per year or £249 a month$/) // the ", " split inside 2,449 is restated()'s, fixed on v2-r
     expect(cleanup('I have 3 kids. Sorry, 4 kids.', o)).toBe('I have 4 kids.')
     expect(cleanup('The report is late, let me rephrase, the client has not sent the data.', o)).toBe('The client has not sent the data.')
   })
   it('plain speech survives', () => {
-    for (const s of ['I know what I mean.', "No, it's fine.", 'Well what I mean is it should show the update button.', 'This is broken. And what I mean is every single part of the dashboard.', 'We meet on Monday. Sorry, Tuesday works better for them.', 'I have no money for 3 days.', 'The correction was applied on Monday.', 'I said no 3 times.'])
+    for (const s of ['I know what I mean.', "No, it's fine.", 'Well what I mean is it should show the update button.', 'This is broken. And what I mean is every single part of the dashboard.', 'We meet on Monday. Sorry, Tuesday works better for them.', 'I have no money for 3 days.', 'The correction was applied on Monday.', 'I said no 3 times.', 'I emailed Priya. Sorry, Sam, I forgot.', 'Like I said, we ship Friday.', 'Like what?'])
       expect(cleanup(s, o)).toBe(s)
   })
 })
@@ -99,6 +102,7 @@ describe('tech words, addresses and fillers', () => {
   it('spoken email address and url', () => {
     expect(cleanup('My email is j.test at gmail.com and the site is adorasty.co.uk slash pricing.', o)).toBe('My email is j.test@gmail.com and the site is adorasty.co.uk/pricing.')
     expect(cleanup('Write to sam at gmail dot com today.', o)).toBe('Write to sam@gmail.com today.')
+    expect(cleanup('Sign in at gmail.com.', o)).toBe('Sign in at gmail.com.')
     expect(cleanup('We met at google.com offices in the dot com era.', o)).toBe('We met at google.com offices in the dot com era.')
   })
   it('"returned to 429" is a status code', () => {

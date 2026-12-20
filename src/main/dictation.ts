@@ -29,10 +29,11 @@ async function sttRaw(audio: Uint8Array): Promise<string> {
   const sid = S.sessionId
   const via = (v: keyof typeof RANK): void => void (sid === S.sessionId && markVia(v)) // a result of a session that is no longer current is ignored
   if (localFirst() && engine.status.state === 'starting') toOverlay('note', { message: 'Speech engine starting…' }) // the first dictation waits for the model to load
-  const mode = db.settings.engineMode
+  const s0 = db.settings
+  const mode = s0.engineMode
   const key = groqKey()
   if (mode === 'groq' || mode === 'groqThenLocal') {
-    if (!key) throw new Error('Add your Groq key in Settings')
+    if (!key) throw new Error(s0.groqKey ? "Groq key can't be read on this PC: paste it again in Settings" : 'Add your Groq key in Settings')
     try {
       const t = await groqTranscribe(audio, key)
       via('groq')

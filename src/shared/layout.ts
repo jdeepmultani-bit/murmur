@@ -42,7 +42,7 @@ function listify(sentence: string): string {
   const parts = body.split(/\s*,\s*/)
   let intro = ''
   let items: string[] = []
-  const colon = /^([^:,]{1,60}):\s*(.+)$/.exec(body) // "Shopping list: milk, eggs, bread and AA batteries"
+  const colon = /^([^:,]{1,60}):\s+(.+)$/.exec(body) // "Shopping list: milk, eggs, bread and AA batteries"
   const colonItems = colon && words(colon[1]) <= 6 ? splitItems(colon[2].split(/\s*,\s*/)) : []
   const rep = repeated(parts)
   if (okItems(colonItems, 8)) {

@@ -226,6 +226,7 @@ function slotFix(t: string, c?: { n: number }): string {
     const j = kind ? words.findLastIndex((w, i) => slotKind(w, i > 0) === kind) : -1
     const aligned = j >= 0 && tail.length > 0 && tail.every((w, i) => norm(w) === norm(words[j + 1 + i] ?? ''))
     // "to £1,999, no £2,449 per year or ...": mid-sentence, a number or day ending the clause is replaced and the rest carries on
+    if (!midSentence && stop && /,/.test(stop[0])) continue // "I emailed Priya. Sorry, Sam, I forgot.": a new sentence must be the whole correction
     const carry = !aligned && midSentence && kind !== 'name' && j === words.length - 1
     if (j < 0 || (!carry && (rep.length > 3 || (kind === 'name' && rep.length > 1) || (!aligned && !tail.every((w) => SLOT_TAIL.has(w.toLowerCase())))))) continue
     if (c) c.n++
@@ -304,7 +305,7 @@ export function speechFillers(t: string, c?: { n: number }): string {
   const hit = (r: string) => (c && c.n++, r)
   return t
     .replace(/,\s*(?:like|you know|basically|literally)\s*,/gi, () => hit(','))
-    .replace(/(^|[.!?]\s+|\bso\s+)(?:basically|like),?\s+/gi, (_, a: string) => hit(a))
+    .replace(/(^|[.!?]\s+|\bso\s+)(?:basically,?|like,)\s+/gi, (_, a: string) => hit(a))
     .replace(/(?<![\p{L}'’])(kind of|sort of|you know|I mean|I think)(?:[\s,]+\1)+(?![\p{L}'’])/giu, (_, w: string) => hit(w))
 }
 
@@ -341,7 +342,7 @@ export function spokenAddresses(t: string): string {
   return t
     .replace(new RegExp(`\\b([a-z0-9-]+) dot (${TLD})\\b`, 'gi'), (m, a: string, b: string) => (COMMON_WORDS.has(a.toLowerCase()) ? m : `${a}.${b}`)) // not "the dot com era"
     .replace(new RegExp(`(?<![\\w.@])([a-z0-9._+-]+) at ([a-z0-9-]+\\.${TLD}(?:\\.[a-z]{2})?)\\b`, 'gi'), (m, local: string, host: string) =>
-      /[._\d]/.test(local) || /^(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton(?:mail)?|me)\./i.test(host) ? `${local}@${host}` : m)
+      /[._\d]/.test(local) || (!COMMON_WORDS.has(local.toLowerCase()) && /^(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton(?:mail)?|me)\./i.test(host)) ? `${local}@${host}` : m)
     .replace(new RegExp(`\\b([a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.${TLD}(?:/[\\w-]+)*) slash ([\\w-]+)`, 'gi'), '$1/$2')
     .replace(/(\b(?:api|server|request|endpoint|call|it)\b[^.!?\n]{0,30}?\b(?:returned|returns|threw|throws)) to (?=[1-5]\d\d\b)/gi, '$1 a ')
 }
