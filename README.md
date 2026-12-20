@@ -44,13 +44,19 @@ Murmur is a free, open-source dictation app for Windows, in the same space as [W
 </tr>
 </table>
 
-<p align="center"><img src="docs/screenshots/pill.jpg" alt="The on-screen pill: idle, hover, listening, processing and done" width="760" /></p>
+<p align="center"><img src="docs/screenshots/pill.jpg" alt="The on-screen pill: idle, hover, listening, processing and done" width="820" /></p>
 
-<sub>Screenshots use invented demo data. Home in dark: <a href="docs/screenshots/home-dark.jpg">docs/screenshots/home-dark.jpg</a>.</sub>
+<p align="center"><img src="docs/screenshots/home-dark.jpg" alt="Home in dark mode" width="760" /></p>
+
+<p align="center"><sub>Screenshots use demo data.</sub></p>
 
 ## Before and after
 
 What you say on the left, what Murmur types on the right. These are real outputs of Murmur's offline cleanup rules in 2.0, with no AI involved.
+
+<p align="center"><img src="docs/screenshots/before-after.jpg" alt="Before and after: what you say and what Murmur types" width="820" /></p>
+
+<details><summary>Same examples as text</summary>
 
 | You say | Murmur types |
 |---|---|
@@ -77,6 +83,8 @@ Murmur types:  Hi Sam,
                Thanks,
                Alex
 ```
+
+</details>
 
 Cleanup is plain rules, so the same words give the same result every time. Very rambling speech can still come out imperfect; the optional Groq pass is there for that.
 
