@@ -18,11 +18,11 @@ export function KeyCapture({ value, onChange, label }: { value: string[]; onChan
   }
   return (
     <div className="keyCap">
-      <button className={`btn ghost keyCapBtn ${busy ? 'live' : ''}`} aria-label={`Change ${label}`} onClick={() => void grab()}>
+      <button className={`btn keyCapBtn ${busy ? 'live' : ''}`} aria-label={`Change ${label}`} onClick={() => void grab()}>
         {busy ? 'Press your keys…' : value.length ? comboLabel(value) : 'Off'}
       </button>
       {value.length > 0 && !busy && (
-        <button className="btn ghost small" aria-label={`Turn off ${label}`} onClick={() => onChange([])}>
+        <button className="btn small" aria-label={`Turn off ${label}`} onClick={() => onChange([])}>
           Off
         </button>
       )}
@@ -101,7 +101,7 @@ export function GroqKey({ s, update }: { s: AppState; update: Update }) {
         Save
       </button>
       {saved && (
-        <button className="btn ghost" type="button" disabled={activeChoice(s.settings) === 'groq'} title={activeChoice(s.settings) === 'groq' ? 'Switch to Graphics card or Processor first' : undefined} onClick={() => update({ groqKey: '', groqFormat: false, engineMode: 'local' })}>
+        <button className="btn" type="button" disabled={activeChoice(s.settings) === 'groq'} title={activeChoice(s.settings) === 'groq' ? 'Switch to Graphics card or Processor first' : undefined} onClick={() => update({ groqKey: '', groqFormat: false, engineMode: 'local' })}>
           Remove
         </button>
       )}
@@ -201,7 +201,7 @@ function AiTest() {
   }
   return (
     <div className="aiTest">
-      <button className="btn ghost small" disabled={!!r?.busy} onClick={() => void run()}>
+      <button className="btn small" disabled={!!r?.busy} onClick={() => void run()}>
         {r?.busy ? 'Testing…' : 'Test AI cleanup'}
       </button>
       {r && !r.busy && (

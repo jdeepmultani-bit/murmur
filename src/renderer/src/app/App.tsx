@@ -9,6 +9,12 @@ import { Notetaker } from './notetaker'
 import { Insights } from './insights'
 import { MicTest } from './ui'
 
+// The OS theme: Electron's nativeTheme follows the Theme setting, so prefers-color-scheme already holds light/dark.
+const dark = matchMedia('(prefers-color-scheme: dark)')
+const applyTheme = () => document.documentElement.setAttribute('data-theme', dark.matches ? 'dark' : 'light')
+applyTheme()
+dark.addEventListener('change', applyTheme)
+
 const NAV = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'notes', label: 'Notetaker', icon: 'rec' },
@@ -28,6 +34,10 @@ export function App() {
     const offs = [api.on('state', setS), api.on('navigate', (p: string) => setPage(p))]
     return () => offs.forEach((f) => f())
   }, [])
+  const look = s?.settings.look
+  useEffect(() => {
+    if (look) document.documentElement.setAttribute('data-look', look)
+  }, [look])
   if (!s) return <div className="boot" />
   const update = (patch: Partial<Settings>) => {
     setS({ ...s, settings: { ...s.settings, ...patch } })
@@ -42,40 +52,37 @@ export function App() {
         <Onboarding s={s} update={update} />
       ) : (
         <div className="frame">
-          <nav className="side" aria-label="Main">
+          <aside className={`side ${s.settings.paused ? 'paused' : ''}`}>
             <div className="brand">
-              <Logo size={30} />
+              <Logo size={24} />
               <span>Murmur</span>
             </div>
-            {NAV.map((n) => (
-              <button key={n.id} className={`navItem ${page === n.id ? 'on' : ''}`} aria-current={page === n.id ? 'page' : undefined} onClick={() => setPage(n.id)}>
-                <Icon name={n.icon} size={17} />
-                {n.label}
-              </button>
-            ))}
-            <div className="grow" />
-            <div className={`statusCard ${s.settings.paused ? 'paused' : ''}`}>
-              <div className="hstack">
-                <span className="dot" />
-                <b>{s.settings.paused ? 'Paused' : 'Ready'}</b>
-              </div>
-              <p className="small muted">
-                {s.settings.paused ? 'Shortcut is off.' : (
-                  <>
-                    {s.settings.handsfreeKeys.length ? <>Press <kbd>{comboLabel(s.settings.handsfreeKeys)}</kbd> to dictate</> : <>Double-tap <kbd>{keyName(s.settings.triggerKey)}</kbd> to dictate</>}
-                  </>
-                )}
-              </p>
-              <p className="offlineBadge" title="Murmur makes no network requests. Speech is transcribed on this PC.">
-                <Icon name="shield" size={12} /> Offline · 0 network requests
-              </p>
-              <button className="btn ghost small full" onClick={() => update({ paused: !s.settings.paused })}>
-                <Icon name={s.settings.paused ? 'play' : 'pause'} size={13} />
-                {s.settings.paused ? 'Resume' : 'Pause'}
+            <nav className="nav" aria-label="Main">
+              {NAV.map((n) => (
+                <button key={n.id} className="navItem" aria-current={page === n.id ? 'page' : undefined} onClick={() => setPage(n.id)}>
+                  <Icon name={n.icon} size={16} stroke={1.6} />
+                  {n.label}
+                </button>
+              ))}
+            </nav>
+            <div className="sideStatus">
+              <strong>
+                <i className="statusDot" />
+                <span>{s.settings.paused ? 'Paused' : 'Ready'}</span>
+              </strong>
+              <small className="muted">
+                {s.settings.paused ? 'Shortcut is off.' : s.settings.handsfreeKeys.length ? <><kbd>{comboLabel(s.settings.handsfreeKeys)}</kbd> to dictate</> : <>Double-tap <kbd>{keyName(s.settings.triggerKey)}</kbd> to dictate</>}
+              </small>
+              <small className="muted" title="Murmur makes no network requests. Speech is transcribed on this PC.">
+                <Icon name="shield" size={13} stroke={1.6} /> Offline · 0 network requests
+              </small>
+              <button className="btn" onClick={() => update({ paused: !s.settings.paused })}>
+                <Icon name={s.settings.paused ? 'play' : 'pause'} size={13} stroke={1.6} />
+                <span>{s.settings.paused ? 'Resume' : 'Pause'}</span>
               </button>
             </div>
-          </nav>
-          <main className="content" key={page}>
+          </aside>
+          <main className={`content ${page === 'home' ? 'home' : ''}`} key={page}>
             {s.engine.state !== 'ready' && page !== 'settings' && (
               <div className={`banner ${s.engine.state === 'error' ? 'warn' : ''}`}>
                 <Icon name="shield" size={16} />
@@ -105,12 +112,12 @@ export function App() {
 function TitleBar() {
   return (
     <div className="titlebar">
-      <div className="drag" />
+      <span>Murmur</span>
       <button className="winBtn" aria-label="Minimise" onClick={() => void api.invoke('win:minimise')}>
-        <Icon name="minus" size={14} />
+        <Icon name="minus" size={16} stroke={1.6} />
       </button>
-      <button className="winBtn close" aria-label="Close to tray" onClick={() => void api.invoke('win:close')}>
-        <Icon name="x" size={14} />
+      <button className="winBtn" aria-label="Close to tray" onClick={() => void api.invoke('win:close')}>
+        <Icon name="x" size={16} stroke={1.6} />
       </button>
     </div>
   )
@@ -252,7 +259,6 @@ function Onboarding({ s, update }: { s: AppState; update: (p: Partial<Settings>)
   }
   return (
     <div className="onboard">
-      <div className="onboardGlow" />
       <div
         className="onboardCard"
         key={cur.id}
@@ -271,7 +277,7 @@ function Onboarding({ s, update }: { s: AppState; update: (p: Partial<Settings>)
             ))}
           </div>
           {step > 0 && (
-            <button className="btn ghost" onClick={() => setI(step - 1)}>
+            <button className="btn" onClick={() => setI(step - 1)}>
               Back
             </button>
           )}

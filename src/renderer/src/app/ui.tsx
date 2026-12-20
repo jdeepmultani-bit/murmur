@@ -10,10 +10,8 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 }
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
-  const i = Math.max(0, options.findIndex((o) => o.value === value))
   return (
-    <div className="seg" role="radiogroup" style={{ ['--n' as string]: options.length, ['--i' as string]: i }}>
-      <div className="segThumb" />
+    <div className="seg" role="radiogroup">
       {options.map((o) => (
         <button key={o.value} role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}
@@ -23,16 +21,11 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   )
 }
 
-export function Card({ title, desc, icon, children, actions }: { title?: string; desc?: ReactNode; icon?: string; children?: ReactNode; actions?: ReactNode }) {
+export function Card({ title, desc, children, actions }: { title?: string; desc?: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   return (
     <section className="card">
       {title && (
         <header className="cardHead">
-          {icon && (
-            <div className="cardIcon">
-              <Icon name={icon} size={16} />
-            </div>
-          )}
           <div className="grow">
             <h3>{title}</h3>
             {desc && <p className="muted">{desc}</p>}
@@ -129,8 +122,8 @@ export function MicTest({ deviceId }: { deviceId: string }) {
           <span key={i} className={level * 24 > i ? 'lit' : ''} />
         ))}
       </div>
-      <button className="btn ghost" onClick={() => (on ? stopRef.current() : void start())}>
-        <Icon name={on ? 'pause' : 'mic'} size={15} />
+      <button className="btn" onClick={() => (on ? stopRef.current() : void start())}>
+        <Icon name={on ? 'pause' : 'mic'} size={14} />
         {on ? 'Stop test' : 'Test mic'}
       </button>
       {err && <span className="errText small">{err}</span>}

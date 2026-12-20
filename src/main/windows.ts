@@ -42,7 +42,7 @@ export function showDash(page = ''): void {
   if (!S.dash || S.dash.isDestroyed()) {
     const w = (S.dash = new BrowserWindow({
       width: 1120, height: 740, minWidth: 900, minHeight: 600, show: false, frame: false,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#0c0b10' : '#f7f6f9', title: 'Murmur', icon: res('icon.png'),
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#222a30' : '#f8faf9', title: 'Murmur', icon: res('icon.png'),
       webPreferences: webPrefs
     }))
     loadPage(w, 'index', page)

@@ -38,9 +38,7 @@ function Entry({ h, showRaw, onLearn }: { h: HistoryItem; showRaw?: boolean; onL
     <article className="entry">
       <div className="entryMeta">
         <span className="appTag">{appName(h.app)}</span>
-        <span className="muted small">
-          {fmtTime(h.at)} · {h.words} words
-        </span>
+        <time>{fmtTime(h.at)}</time> · {h.words} words
       </div>
       <p className="entryText">{h.text}</p>
       {showRaw && changed && <p className="entryRaw">Heard: {h.raw}</p>}
@@ -91,16 +89,19 @@ export function Home({ s }: P) {
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const [retry, setRetry] = useState('')
   return (
-    <div className="page">
+    <div className="page tight">
       <section className="hero">
-        <div className="heroGlow" />
-        <p className="eyebrow">{greet}</p>
-        <h1 className="heroTitle">
-          Speak it. <em>It’s written.</em>
-        </h1>
+        <p className="greeting">{greet}{settings.userName.trim() ? `, ${settings.userName.trim()}` : ''}</p>
+        <h1 className="heroTitle">Speak it. It’s written.</h1>
         <p className="heroSub">
           Double-tap <kbd>{keyName(settings.triggerKey)}</kbd> anywhere, talk, then double-tap again. Hold the second tap for push-to-talk. <kbd>Esc</kbd> cancels.
         </p>
+        <svg className="signal" viewBox="0 0 152 96" fill="none" aria-hidden="true" stroke="currentColor" strokeLinecap="round">
+          <path d="M1 84h150" strokeDasharray="2 5" opacity=".46" />
+          {[[24, 14], [39, 30], [54, 52], [69, 65], [84, 45], [99, 34], [114, 21], [129, 12]].map(([x, h]) => (
+            <path key={x} d={`M${x} 74v-${h}`} strokeWidth="3" />
+          ))}
+        </svg>
       </section>
 
       {s.hasFailed && (
@@ -129,24 +130,33 @@ export function Home({ s }: P) {
           ['Day streak', String(streaks(stats.byDay).current)]
         ].map(([k, v]) => (
           <div className="stat" key={k}>
-            <div className="statVal">{v}</div>
-            <div className="muted small">{k}</div>
+            <strong className="statVal">{v}</strong>
+            <small className="muted">{k}</small>
           </div>
         ))}
       </div>
 
       <div className="split">
-        <Card title="Try it here" desc="Click in the box, then double-tap your shortcut and speak." icon="mic">
-          <textarea className="tryBox" placeholder={`Double-tap ${keyName(settings.triggerKey)} and say something…`} />
-        </Card>
-        <Card title="Recent" desc={settings.historyDays === 0 ? 'History is turned off.' : 'Your latest dictations.'} icon="history">
-          <div className="entries compact">
+        <div className="try">
+          <h4 className="paneTitle">
+            <Icon name="mic" size={16} stroke={1.6} />
+            <label htmlFor="tryBox">Try it here</label>
+          </h4>
+          <p className="muted">Click in the box, then double-tap your shortcut and speak.</p>
+          <textarea id="tryBox" placeholder={`Double-tap ${keyName(settings.triggerKey)} and say something…`} />
+        </div>
+        <div>
+          <h4 className="paneTitle">
+            <Icon name="history" size={16} stroke={1.6} /> Recent
+          </h4>
+          <p className="muted">{settings.historyDays === 0 ? 'History is turned off.' : 'Your latest dictations.'}</p>
+          <div className="entries">
             {history.slice(0, 4).map((h) => (
               <Entry key={h.id} h={h} />
             ))}
             {!history.length && <p className="empty">Nothing yet. Your words will appear here.</p>}
           </div>
-        </Card>
+        </div>
       </div>
     </div>
   )
@@ -185,12 +195,12 @@ export function History({ s, update }: P) {
               <button className="btn danger small" onClick={() => (void api.invoke('history:clear'), setConfirm(false))}>
                 Delete all
               </button>
-              <button className="btn ghost small" onClick={() => setConfirm(false)}>
+              <button className="btn small" onClick={() => setConfirm(false)}>
                 Keep
               </button>
             </>
           ) : (
-            <button className="btn ghost small" disabled={!s.history.length} onClick={() => setConfirm(true)}>
+            <button className="btn small" disabled={!s.history.length} onClick={() => setConfirm(true)}>
               <Icon name="trash" size={14} /> Clear
             </button>
           )}
@@ -239,14 +249,14 @@ function VaultSection({ s, update }: P) {
   }
   const toggle = (t: string) => update({ vaultHidden: hidden.has(t.toLowerCase()) ? vaultHidden.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...vaultHidden, t] })
   return (
-    <Card title="Obsidian vault" desc="Murmur reads your notes on this computer and learns the names, acronyms and jargon you actually write. Nothing leaves your machine." icon="book" actions={<Toggle on={vaultSync} onChange={(x) => update({ vaultSync: x })} label="Learn from my vault" />}>
+    <Card title="Obsidian vault" desc="Murmur reads your notes on this computer and learns the names, acronyms and jargon you actually write. Nothing leaves your machine." actions={<Toggle on={vaultSync} onChange={(x) => update({ vaultSync: x })} label="Learn from my vault" />}>
       {vaultSync && (
         <>
           <Row label="Vault folder" hint={v.error ? <span className="errText">{v.error}</span> : v.scanning ? 'Scanning…' : v.syncedAt ? `${v.files} notes, ${v.terms.length} terms, synced ${ago(v.syncedAt)}` : 'Not scanned yet'}>
             <div className="vaultPath">
               <code title={vaultPath}>{vaultPath || 'No folder chosen'}</code>
-              <button className="btn ghost small" onClick={pick}>Choose</button>
-              <button className="btn ghost small" disabled={v.scanning} onClick={() => api.invoke('vault:rescan')}>
+              <button className="btn small" onClick={pick}>Choose</button>
+              <button className="btn small" disabled={v.scanning} onClick={() => api.invoke('vault:rescan')}>
                 <Icon name="refresh" size={14} /> Rescan
               </button>
             </div>
@@ -288,7 +298,7 @@ export function Dictionary({ s, update }: P) {
   }
   return (
     <div className="page">
-      <div className="dictBanner">
+      <div className="intro">
         <h1>Murmur spells the way <em>you</em> do.</h1>
         <p>Names, brands and jargon, remembered on this computer. Add your own or let Murmur learn them from your notes.</p>
         <div className="pills">
@@ -297,7 +307,7 @@ export function Dictionary({ s, update }: P) {
           ))}
         </div>
       </div>
-      <Card title="Your words" desc="Given to Whisper as spelling hints, and their capitalisation is enforced afterwards." icon="book">
+      <Card title="Your words" desc="Given to Whisper as spelling hints, and their capitalisation is enforced afterwards.">
         <div className="chips">
           {vocabulary.map((v) => (
             <span className="chip" key={v}>
@@ -315,7 +325,7 @@ export function Dictionary({ s, update }: P) {
           </form>
         </div>
       </Card>
-      <Card title="Replacements" desc="When Whisper writes the left side, Murmur types the right side. Whole words, any case. These always win over learned terms." icon="refresh">
+      <Card title="Replacements" desc="When Whisper writes the left side, Murmur types the right side. Whole words, any case. These always win over learned terms.">
         <div className="pairs">
           {replacements.map((r, i) => (
             <div className="pair" key={i}>
@@ -360,19 +370,19 @@ export function Snippets({ s, update }: P) {
       <PageHead title="Snippets" sub="Say a trigger phrase and Murmur types the full text. Exact phrase match, inserted word for word." />
       <div className="snipGrid">
         {snippets.map((sn, i) => (
-          <Card key={i}>
+          <div key={i}>
             <div className="snip">
               <label className="small muted">When I say</label>
               <CommitInput aria-label="When I say" value={sn.trigger} onCommit={(v) => update({ snippets: snippets.map((x, j) => (j === i ? { ...x, trigger: v } : x)) })} />
               <label className="small muted">Type</label>
               <CommitArea aria-label="Text to type" rows={4} value={sn.text} onCommit={(v) => update({ snippets: snippets.map((x, j) => (j === i ? { ...x, text: v } : x)) })} />
-              <button className="btn ghost small end" onClick={() => update({ snippets: snippets.filter((_, j) => j !== i) })}>
+              <button className="btn small end" onClick={() => update({ snippets: snippets.filter((_, j) => j !== i) })}>
                 <Icon name="trash" size={14} /> Remove
               </button>
             </div>
-          </Card>
+          </div>
         ))}
-        <Card>
+        <div>
           <form
             className="snip"
             onSubmit={(e) => {
@@ -390,9 +400,9 @@ export function Snippets({ s, update }: P) {
               <Icon name="plus" size={14} /> Add snippet
             </button>
           </form>
-        </Card>
+        </div>
       </div>
-      <Card title="From your Obsidian vault" icon="book" desc={s.settings.vaultSync ? 'Make a note called "Murmur Snippets". Each ## heading is what you say; the text under it is what gets typed. Updates a few seconds after you save. Snippets above win if the phrase is the same.' : 'Turn on "Learn from my vault" on the Dictionary page, then make a note called "Murmur Snippets" with a ## heading per phrase.'}>
+      <Card title="From your Obsidian vault" desc={s.settings.vaultSync ? 'Make a note called "Murmur Snippets". Each ## heading is what you say; the text under it is what gets typed. Updates a few seconds after you save. Snippets above win if the phrase is the same.' : 'Turn on "Learn from my vault" on the Dictionary page, then make a note called "Murmur Snippets" with a ## heading per phrase.'}>
         {s.settings.vaultSync && (s.vault.snippets?.length ? (
           <ul className="vaultSnips">
             {s.vault.snippets.map((v, i) => (
@@ -427,7 +437,7 @@ export function StylePage({ s, update }: P) {
   return (
     <div className="page">
       <PageHead title="Style" sub="Deterministic rules: the same words and settings always give the same text." />
-      <Card title="Live preview" desc="Type messy speech to see exactly what Murmur will write." icon="sparkle">
+      <Card title="Live preview" desc="Type messy speech to see exactly what Murmur will write.">
         <div className="preview">
           <textarea rows={3} value={sample} onChange={(e) => setSample(e.target.value)} aria-label="Sample speech" />
           <div className="previewOut">
@@ -439,7 +449,7 @@ export function StylePage({ s, update }: P) {
           </div>
         </div>
       </Card>
-      <Card title="Writing" icon="pen">
+      <Card title="Writing">
         <Row label="Rewrite words" hint="Off (recommended): only capitals, punctuation and um/uh are fixed, your words never change. On: also applies the options below, 'scratch that' and repeated-word clean-up.">
           <Toggle on={st.rewrite} onChange={(v) => update({ rewrite: v })} label="Rewrite words" />
         </Row>
@@ -464,7 +474,7 @@ export function StylePage({ s, update }: P) {
           <CommitInput aria-label="Your name" placeholder="Your name" value={st.userName} onCommit={(v) => update({ userName: v.trim() })} />
         </Row>
       </Card>
-      <Card title="Style" desc="Murmur detects the app you are in and writes to match. Nothing to set up." icon="pen">
+      <Card title="Style" desc="Murmur detects the app you are in and writes to match. Nothing to set up.">
         <div className="styleTabs" role="tablist">
           {CATS.map((c) => (
             <button key={c.id} role="tab" aria-selected={tab === c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>
@@ -486,7 +496,7 @@ export function StylePage({ s, update }: P) {
           ))}
         </div>
       </Card>
-      <Card title="Custom rules" desc="Your own find → replace, run on every dictation. Tick regex for patterns ($1 works in the replacement)." icon="zap">
+      <Card title="Custom rules" desc="Your own find → replace, run on every dictation. Tick regex for patterns ($1 works in the replacement).">
         <div className="pairs">
           {st.customRules.map((r, i) => (
             <div className="pair" key={i}>
@@ -557,136 +567,157 @@ export function SettingsPage({ s, update }: P) {
   return (
     <div className="page">
       <PageHead title="Settings" sub="Everything is stored on this PC. Murmur works offline unless you turn on Groq." />
+      <div className="settingsGrid">
+        <div>
+        <Card title="Shortcuts" desc="Click a shortcut, press the keys you want together, then let go. Esc cancels.">
+          <Row label="Hands-free" hint="Press once to start dictating, press again to finish.">
+            <KeyCapture label="hands-free shortcut" value={st.handsfreeKeys} onChange={(k) => update({ handsfreeKeys: k })} />
+          </Row>
+          <Row label="Hold to talk" hint="Hold while you speak; let go to finish.">
+            <KeyCapture label="hold-to-talk shortcut" value={st.holdKeys} onChange={(k) => update({ holdKeys: k })} />
+          </Row>
+          <Row label="Meeting notes" hint="Starts and stops notes.">
+            <KeyCapture label="notes shortcut" value={st.notesKeys} onChange={(k) => update({ notesKeys: k })} />
+          </Row>
+          <Row label="Double-tap key" hint="Also works: double-tap to start, hold the second tap for push-to-talk.">
+            <select aria-label="Dictation key" value={st.triggerKey} onChange={(e) => update({ triggerKey: e.target.value })}>
+              {TRIGGER_KEYS.map((k) => (
+                <option key={k} value={k}>
+                  {keyName(k)} ×2
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Double-tap speed" hint={`Two taps within ${st.doubleTapMs} ms count as a double-tap.`}>
+            <input aria-label="Double-tap speed" type="range" min={200} max={700} step={25} value={st.doubleTapMs} onChange={(e) => update({ doubleTapMs: Number(e.target.value) })} />
+          </Row>
+          <Row label="Push-to-talk hold" hint={`Holding the second tap longer than ${st.holdMs} ms means push-to-talk.`}>
+            <input aria-label="Push-to-talk hold" type="range" min={200} max={800} step={25} value={st.holdMs} onChange={(e) => update({ holdMs: Number(e.target.value) })} />
+          </Row>
+          <Row label="Offer notes on calls" hint="Suggests notes when a call window appears.">
+            <Toggle on={st.meetingDetect} onChange={(v) => update({ meetingDetect: v })} label="Offer notes when a call is detected" />
+          </Row>
+          <Row label="Pause shortcut" hint="Murmur ignores the key until you resume.">
+            <Toggle on={st.paused} onChange={(v) => update({ paused: v })} label="Pause shortcut" />
+          </Row>
+        </Card>
 
-      <Card title="Shortcuts" icon="keyboard" desc="Click a shortcut, press the keys you want together, then let go. Esc cancels.">
-        <Row label="Hands-free" hint="Press once to start dictating, press again to finish.">
-          <KeyCapture label="hands-free shortcut" value={st.handsfreeKeys} onChange={(k) => update({ handsfreeKeys: k })} />
-        </Row>
-        <Row label="Hold to talk" hint="Hold while you speak; let go to finish.">
-          <KeyCapture label="hold-to-talk shortcut" value={st.holdKeys} onChange={(k) => update({ holdKeys: k })} />
-        </Row>
-        <Row label="Meeting notes" hint="Starts and stops notes.">
-          <KeyCapture label="notes shortcut" value={st.notesKeys} onChange={(k) => update({ notesKeys: k })} />
-        </Row>
-        <Row label="Double-tap key" hint="Also works: double-tap to start, hold the second tap for push-to-talk.">
-          <select aria-label="Dictation key" value={st.triggerKey} onChange={(e) => update({ triggerKey: e.target.value })}>
-            {TRIGGER_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {keyName(k)} ×2
-              </option>
-            ))}
-          </select>
-        </Row>
-        <Row label="Double-tap speed" hint={`Two taps within ${st.doubleTapMs} ms count as a double-tap.`}>
-          <input aria-label="Double-tap speed" type="range" min={200} max={700} step={25} value={st.doubleTapMs} onChange={(e) => update({ doubleTapMs: Number(e.target.value) })} />
-        </Row>
-        <Row label="Push-to-talk hold" hint={`Holding the second tap longer than ${st.holdMs} ms means push-to-talk.`}>
-          <input aria-label="Push-to-talk hold" type="range" min={200} max={800} step={25} value={st.holdMs} onChange={(e) => update({ holdMs: Number(e.target.value) })} />
-        </Row>
-        <Row label="Offer notes on calls" hint="Suggests notes when a call window appears.">
-          <Toggle on={st.meetingDetect} onChange={(v) => update({ meetingDetect: v })} label="Offer notes when a call is detected" />
-        </Row>
-        <Row label="Pause shortcut" hint="Murmur ignores the key until you resume.">
-          <Toggle on={st.paused} onChange={(v) => update({ paused: v })} label="Pause shortcut" />
-        </Row>
-      </Card>
+        <Card title="Microphone" desc="Opened only while you dictate. The Windows mic indicator shows exactly when.">
+          <Row label="Input device">
+            <select aria-label="Input device" value={st.micDeviceId} onChange={(e) => update({ micDeviceId: e.target.value })}>
+              <option value="">System default</option>
+              {mics.map((m) => (
+                <option key={m.deviceId} value={m.deviceId}>
+                  {m.label || 'Microphone'}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Level check" hint={<button className="link" onClick={() => void api.invoke('open:url', 'ms-settings:privacy-microphone')}>Windows microphone privacy settings</button>}>
+            <MicTest deviceId={st.micDeviceId} />
+          </Row>
+          <Row label="Start and stop sounds">
+            <Toggle on={st.sounds} onChange={(v) => update({ sounds: v })} label="Sounds" />
+          </Row>
+        </Card>
 
-      <Card title="Speech engine" icon="mic" desc="How your voice becomes text. Graphics card mode is the most accurate and runs fully offline.">
-        <EngineSettings s={s} update={update} />
-      </Card>
+        <Card title="Appearance & system">
+          <Row label="Look" hint="Copper Ink or Field Notes.">
+            <Segmented
+              value={st.look}
+              options={[
+                { value: 'copper', label: 'Copper Ink' },
+                { value: 'field', label: 'Field Notes' }
+              ]}
+              onChange={(v) => update({ look: v })}
+            />
+          </Row>
+          <Row label="Theme">
+            <Segmented
+              value={st.theme}
+              options={[
+                { value: 'system', label: 'System' },
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' }
+              ]}
+              onChange={(v) => update({ theme: v })}
+            />
+          </Row>
+          <Row label="Launch at login" hint="Starts quietly in the system tray.">
+            <Toggle on={st.launchAtLogin} onChange={(v) => update({ launchAtLogin: v })} label="Launch at login" />
+          </Row>
+          <Row label="Copy to clipboard" hint="Every dictation stays on your clipboard so you can paste it again. Off puts back whatever you had copied before.">
+            <Toggle on={st.keepClipboard} onChange={(v) => update({ keepClipboard: v })} label="Copy to clipboard" />
+          </Row>
+          <Row label="Setup" hint="Walk through name, engine, shortcuts and the mic test again.">
+            <button className="btn small" onClick={() => update({ onboarded: false })}>
+              Run setup again
+            </button>
+          </Row>
+        </Card>
+        </div>
+        <div>
+        <Card title="Speech engine" desc="How your voice becomes text. Graphics card mode is the most accurate and runs fully offline.">
+          <EngineSettings s={s} update={update} />
+        </Card>
 
-      <Card title="Microphone" icon="mic" desc="Opened only while you dictate. The Windows mic indicator shows exactly when.">
-        <Row label="Input device">
-          <select aria-label="Input device" value={st.micDeviceId} onChange={(e) => update({ micDeviceId: e.target.value })}>
-            <option value="">System default</option>
-            {mics.map((m) => (
-              <option key={m.deviceId} value={m.deviceId}>
-                {m.label || 'Microphone'}
-              </option>
-            ))}
-          </select>
-        </Row>
-        <Row label="Level check" hint={<button className="link" onClick={() => void api.invoke('open:url', 'ms-settings:privacy-microphone')}>Windows microphone privacy settings</button>}>
-          <MicTest deviceId={st.micDeviceId} />
-        </Row>
-        <Row label="Start and stop sounds">
-          <Toggle on={st.sounds} onChange={(v) => update({ sounds: v })} label="Sounds" />
-        </Row>
-      </Card>
+        <Card title="Engine status" desc="The speech engine running on this PC.">
+          <Row label="Status" hint={s.engine.state === 'error' ? s.engine.error : 'English only. Starts with Murmur and stays ready.'}>
+            <span className={s.engine.state === 'ready' ? 'okText' : s.engine.state === 'error' ? 'errText' : 'muted'}>
+              {s.engine.state === 'ready' ? 'Ready' : s.engine.state === 'error' ? 'Error' : 'Starting…'}
+            </span>
+          </Row>
+          <Row label="Model">{s.engine.model}</Row>
+          <Row label="CPU threads" hint="Matches your CPU by default. Fewer threads leave more CPU free.">
+            <select aria-label="CPU threads" value={st.threads} onChange={(e) => update({ threads: Number(e.target.value) })}>
+              {[2, 4, 6, 8, 12].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Speed test" hint="Transcribes one second of silence locally.">
+            <EngineTest />
+          </Row>
+        </Card>
 
-      <Card title="Engine status" icon="shield" desc="The speech engine running on this PC.">
-        <Row label="Status" hint={s.engine.state === 'error' ? s.engine.error : 'English only. Starts with Murmur and stays ready.'}>
-          <span className={s.engine.state === 'ready' ? 'okText' : s.engine.state === 'error' ? 'errText' : 'muted'}>
-            {s.engine.state === 'ready' ? 'Ready' : s.engine.state === 'error' ? 'Error' : 'Starting…'}
-          </span>
-        </Row>
-        <Row label="Model">{s.engine.model}</Row>
-        <Row label="CPU threads" hint="Matches your CPU by default. Fewer threads leave more CPU free.">
-          <select aria-label="CPU threads" value={st.threads} onChange={(e) => update({ threads: Number(e.target.value) })}>
-            {[2, 4, 6, 8, 12].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </Row>
-        <Row label="Speed test" hint="Transcribes one second of silence locally.">
-          <EngineTest />
-        </Row>
-      </Card>
+        <Card title="Updates">
+          <Row label="Update automatically" hint={`Murmur downloads new versions in the background and installs them when you're not dictating.`}>
+            <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Update automatically" />
+          </Row>
+          <Row label="Version">
+            <b className="numbers">{s.version}</b>
+            <button
+              className="btn small"
+              onClick={async () => {
+                const r = await api.invoke<{ status: string; version: string }>('update:check')
+                setUpd(r.status === 'uptodate' ? 'Up to date' : r.status === 'downloading' ? `Downloading ${r.version}…` : r.status === 'waiting' ? "Will install when you're not dictating" : r.status === 'blocked' ? "Update couldn't install by itself. Restart Murmur to finish." : "Couldn't reach GitHub")
+              }}
+            >
+              Check now
+            </button>
+            {upd && <span className="muted small">{upd}</span>}
+          </Row>
+        </Card>
 
-      <Card title="Privacy" icon="shield">
-        <ul className="privacy">
-          <li>
-            <b>Fully offline.</b> Speech recognition runs on this PC. Audio, transcripts and history never leave it. The only outside connections are the one-off model download, Groq if you switch it on, and an update check you can turn off.
-          </li>
-          <li>
-            <b>No AI rewriting.</b> Cleanup, dictionary, snippets and styles are plain rules that give the same result every time.
-          </li>
-          <li>
-            <b>No hidden recording.</b> The mic opens on your shortcut, shows the recording pill, and closes the moment you stop.
-          </li>
-          <li>
-            <b>Audio isn’t saved.</b> It's kept in memory only, so a failed dictation can be retried.
-          </li>
-        </ul>
-      </Card>
+        <Card title="Privacy">
+          <ul className="privacy">
+            <li>
+              <b>Fully offline.</b> Speech recognition runs on this PC. Audio, transcripts and history never leave it. The only outside connections are the one-off model download, Groq if you switch it on, and an update check you can turn off.
+            </li>
+            <li>
+              <b>No AI rewriting.</b> Cleanup, dictionary, snippets and styles are plain rules that give the same result every time.
+            </li>
+            <li>
+              <b>No hidden recording.</b> The mic opens on your shortcut, shows the recording pill, and closes the moment you stop.
+            </li>
+            <li>
+              <b>Audio isn’t saved.</b> It's kept in memory only, so a failed dictation can be retried.
+            </li>
+          </ul>
+        </Card>
 
-      <Card title="Appearance & system" icon="sun">
-        <Row label="Theme">
-          <Segmented
-            value={st.theme}
-            options={[
-              { value: 'system', label: 'System' },
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' }
-            ]}
-            onChange={(v) => update({ theme: v })}
-          />
-        </Row>
-        <Row label="Launch at login" hint="Starts quietly in the system tray.">
-          <Toggle on={st.launchAtLogin} onChange={(v) => update({ launchAtLogin: v })} label="Launch at login" />
-        </Row>
-        <Row label="Copy to clipboard" hint="Every dictation stays on your clipboard so you can paste it again. Off puts back whatever you had copied before.">
-          <Toggle on={st.keepClipboard} onChange={(v) => update({ keepClipboard: v })} label="Copy to clipboard" />
-        </Row>
-        <Row label="Update automatically" hint={`Murmur downloads new versions in the background and installs them when you're not dictating. You have ${s.version}.`}>
-          <Toggle on={st.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label="Update automatically" />
-          <button
-            className="btn ghost small"
-            onClick={async () => {
-              const r = await api.invoke<{ status: string; version: string }>('update:check')
-              setUpd(r.status === 'uptodate' ? 'Up to date' : r.status === 'downloading' ? `Downloading ${r.version}…` : r.status === 'waiting' ? "Will install when you're not dictating" : r.status === 'blocked' ? "Update couldn't install by itself. Restart Murmur to finish." : "Couldn't reach GitHub")
-            }}
-          >
-            Check now
-          </button>
-          {upd && <span className="muted small">{upd}</span>}
-        </Row>
-        <Row label="Setup" hint="Walk through name, engine, shortcuts and the mic test again.">
-          <button className="btn ghost small" onClick={() => update({ onboarded: false })}>
-            Run setup again
-          </button>
-        </Row>
-      </Card>
+        </div>
+      </div>
     </div>
   )
 }
