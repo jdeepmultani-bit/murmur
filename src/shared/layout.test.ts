@@ -69,3 +69,47 @@ describe('lists: repeated phrases, changes, ordinals', () => {
     expect(autoList('First, I went home. Then it rained.')).toBe('First, I went home. Then it rained.')
   })
 })
+
+import { cleanSubject, fallbackSubject, splitSubject } from './layout'
+describe('email paragraphs', () => {
+  it('paragraphs a body with no greeting or sign-off and invents neither', () => {
+    expect(emailLayout('The numbers are in. Also the venue is booked.')).toBe('The numbers are in.\n\nAlso the venue is booked.')
+  })
+  it('greeting only', () => {
+    expect(emailLayout('Good morning Sam, the deck is ready')).toBe('Good morning Sam,\n\nThe deck is ready.')
+  })
+  it('sign-off without a name', () => {
+    expect(emailLayout('Hi Sam, see you at three. Kind regards')).toBe('Hi Sam,\n\nSee you at three.\n\nKind regards,')
+    expect(emailLayout('Hi Sam, see you at three. Speak soon', 'Jai')).toBe('Hi Sam,\n\nSee you at three.\n\nSpeak soon,\nJai')
+  })
+  it('cuts a long body every 3 sentences without leaving a lone last one', () => {
+    const s = (n: number) => Array.from({ length: n }, (_, i) => `Point ${i + 1} is done.`)
+    expect(emailLayout(s(6).join(' '))).toBe(`${s(6).slice(0, 3).join(' ')}\n\n${s(6).slice(3).join(' ')}`)
+    expect(emailLayout(s(7).join(' ')).split('\n\n')).toHaveLength(2)
+    expect(emailLayout(s(4).join(' '))).toBe(s(4).join(' '))
+  })
+  it('leaves a one-line reply and abbreviations alone', () => {
+    expect(emailLayout('Yes that works for me.')).toBe('Yes that works for me.')
+    expect(emailLayout('I met Dr. Smith today. He agreed.')).toBe('I met Dr. Smith today. He agreed.')
+  })
+})
+
+describe('subject', () => {
+  it('takes a spoken subject', () => {
+    expect(splitSubject('subject invoice for March. hi sam, it is attached')).toEqual({ subject: 'Invoice for March', rest: 'hi sam, it is attached' })
+    expect(splitSubject('Subject: Lunch on Friday body: hello team')).toEqual({ subject: 'Lunch on Friday', rest: 'hello team' })
+  })
+  it('does not invent one', () => {
+    expect(splitSubject('Subject to approval, we will go ahead. Thanks.').subject).toBe('')
+    expect(splitSubject('subject invoice for March hi sam')).toEqual({ subject: '', rest: 'subject invoice for March hi sam' })
+    expect(splitSubject('Hi Sam, the subject is closed. Bye').subject).toBe('')
+  })
+  it('sanitises', () => {
+    expect(cleanSubject('"project update."')).toBe('Project update')
+    expect(cleanSubject('a '.repeat(50)).length).toBeLessThanOrEqual(60)
+  })
+  it('fallback: first clause, 6 words', () => {
+    expect(fallbackSubject('Hi Sam,\n\nthe quarterly report needs your review before friday afternoon. Thanks')).toBe('The quarterly report needs your review')
+    expect(fallbackSubject('Lunch on friday, are you free?')).toBe('Lunch on friday')
+  })
+})

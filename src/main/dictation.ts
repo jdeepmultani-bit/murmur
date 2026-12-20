@@ -1,15 +1,16 @@
 import { clipboard } from 'electron'
 import { cleanupWithStats, resolveStyle, type CleanupStats } from '../shared/cleanup'
 import { PushToTalk } from '../shared/hotkeyMachine'
-import { categoryOf, isChat } from '../shared/appCategory'
-import { GroqError, groqClean, groqTranscribe, warmGroq } from './groq'
+import { categoryOf, isChat, subjectEmpty } from '../shared/appCategory'
+import { fallbackSubject, splitSubject } from '../shared/layout'
+import { GroqError, groqClean, groqSubject, groqTranscribe, warmGroq } from './groq'
 import { safeEdit } from '../shared/aiGuard'
 import { addHistory, db } from './store'
 import { joinSegments } from './stt'
 import { activeVaultTerms } from '../shared/vaultTerms'
 import { mergeSnippets } from '../shared/vaultSnippets'
 import { dropPhantomThanks } from '../shared/phantom'
-import { foregroundApp, foregroundTitle, insertText, keysDown } from './platform'
+import { foregroundApp, foregroundTitle, insertEmail, keysDown } from './platform'
 import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
 import { showDash, toOverlay } from './windows'
 
@@ -113,12 +114,16 @@ export function cancel(): void {
 
 // No whisper prompt: a comma list of vocabulary/vault terms made whisper copy its Title Case and invent text (benchmark on the user's own audio: WER 22% -> 14%, invented-text clips 11 -> 2). Vocabulary is applied after transcription instead.
 
-async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats }> {
+async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string, prefix = '', title = ''): Promise<{ raw: string; text: string; fx: CleanupStats; subject: string }> {
   const s = db.settings
   const vault = s.vaultSync ? activeVaultTerms(db.vault.terms, s.vaultHidden, s.vocabulary, s.replacements.map((r) => r.to)) : []
   if (s.groqFormat) warmGroq()
   const tail = { text: audio.length > 44 + 4800 ? await stt(audio) : '', language: 'en' }
   const tr = { ...tail, text: joinSegments(`${prefix} ${tail.text}`) }
+  const email = s.emailLayout === 'anyApp' || (s.emailLayout === 'emailApps' && categoryOf(exe, title) === 'email')
+  const sp = email ? splitSubject(tr.text) : { subject: '', rest: tr.text }
+  const raw = tr.text
+  tr.text = sp.rest
   const style = resolveStyle(s.styles, exe, title)
   // AI cleanup (optional, Groq): backtracking, false starts, lists, emails like Wispr Flow; its text then gets the normal rules (dictionary, snippets, style)
   const key = groqKey()
@@ -134,10 +139,11 @@ async function transcribeAndClean(audio: Uint8Array, _mime: string, exe: string,
     snippets: s.vaultSync ? mergeSnippets(s.snippets, db.vault.snippets ?? []) : s.snippets,
     customRules: s.customRules,
     lists: s.lists === 'auto' || (s.lists === 'autoNoChat' && !isChat(exe, title)),
-    email: s.emailLayout === 'anyApp' || (s.emailLayout === 'emailApps' && categoryOf(exe, title) === 'email'),
+    email,
     name: s.userName
   })
-  return { raw: tr.text, text, fx }
+  const subject = sp.subject || (email && text && subjectEmpty(exe, title) ? ((key && (await groqSubject(text, key))) || fallbackSubject(text)) : '')
+  return { raw, text, fx, subject }
 }
 
 const wordCount = (t: string) => (t.match(/[\p{L}\p{N}]+/gu) ?? []).length
@@ -154,12 +160,12 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     const parts = await Promise.all(S.pre)
     if (parts.includes(null)) throw new Error('Transcription failed')
     prefix = parts.join(' ')
-    const { raw, text, fx } = await transcribeAndClean(audio, mime, S.targetApp, prefix, S.targetTitle)
+    const { raw, text, fx, subject } = await transcribeAndClean(audio, mime, S.targetApp, prefix, S.targetTitle)
     if (id !== S.sessionId) return // cancelled while transcribing
     if (test) return void (test.done({ text }), toOverlay(text ? 'done' : 'empty'))
     if (!text) return void toOverlay('empty')
     const via = S.sttVia
-    await insertText(text.endsWith('\n') ? text : text + ' ', db.settings.keepClipboard)
+    await insertEmail(text.endsWith('\n') ? text : text + ' ', subject, S.targetApp, S.targetTitle, db.settings.keepClipboard)
     addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: via === 'groq' ? 'groq' : 'local' }, fx)
     S.failed = null
     if (via === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })

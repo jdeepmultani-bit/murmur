@@ -3,6 +3,7 @@ import { clipboard, ClipboardItem } from 'electron'
 import path from 'path'
 import koffi from 'koffi'
 import { uIOhook, UiohookKey } from 'uiohook-napi'
+import { hasSubjectBox } from '../shared/appCategory'
 import type { ComboAction, ComboMachine, HotkeyAction, HotkeyMachine } from '../shared/hotkeyMachine'
 
 type Native = { foreground: () => string; title: () => string; noop: () => void; down: (vk: number) => boolean; windows: () => { title: string; exe: string }[] }
@@ -106,7 +107,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let inserting = Promise.resolve()
 
 /** Paste text at the cursor of whatever app has focus. keep: the text stays on the clipboard; otherwise the user's previous clipboard is put back. */
-export function insertText(text: string, keep = true): Promise<void> {
+export function insertText(text: string, keep = true, subject = ''): Promise<void> {
   inserting = inserting.then(async () => {
     // shortcut: restores what clipboard.read() exposes (text/html/rtf/images); copied files may not survive
     // items from read() can't be written back directly: snapshot each type's payload into a fresh ClipboardItem
@@ -114,14 +115,32 @@ export function insertText(text: string, keep = true): Promise<void> {
       .read()
       .then((items) => Promise.all(items.map(async (i) => new ClipboardItem(Object.fromEntries(await Promise.all(i.types.map(async (t) => [t, await i.getType(t)])))))))
       .catch(() => [] as ClipboardItem[])
+    const mod = process.platform === 'darwin' ? UiohookKey.Meta : UiohookKey.Ctrl
+    if (subject) {
+      // shortcut: subject box is assumed to be one Shift+Tab before the body (Gmail, Outlook); upgrade to UI Automation if other mail apps need it
+      uIOhook.keyTap(UiohookKey.Tab, [UiohookKey.Shift])
+      await sleep(150)
+      await clipboard.writeText(subject)
+      uIOhook.keyTap(UiohookKey.V, [mod])
+      await sleep(250)
+      uIOhook.keyTap(UiohookKey.Tab)
+      await sleep(150)
+    }
     await clipboard.writeText(text)
-    uIOhook.keyTap(UiohookKey.V, [process.platform === 'darwin' ? UiohookKey.Meta : UiohookKey.Ctrl])
+    uIOhook.keyTap(UiohookKey.V, [mod])
     await sleep(keep ? 150 : 350) // Electron/Chromium apps read the clipboard asynchronously
     if (keep || (await clipboard.readText()) !== text) return // kept on purpose, or something else wrote the clipboard meanwhile: leave it
     if (saved.length) await clipboard.write(saved).catch(() => clipboard.clear())
     else clipboard.clear()
   })
   return inserting
+}
+
+/** Email with a subject: Gmail/Outlook get it in the subject box (only if the window is still the one dictation started in), everywhere else it is the first line. */
+export function insertEmail(text: string, subject: string, app: string, title: string, keep = true): Promise<void> {
+  if (!subject) return insertText(text, keep)
+  if (hasSubjectBox(app, title) && foregroundApp() === app && foregroundTitle() === title) return insertText(text, keep, subject)
+  return insertText(`Subject: ${subject}\n\n${text}`, keep)
 }
 
 const KEY_NAME = new Map<number, string>()
