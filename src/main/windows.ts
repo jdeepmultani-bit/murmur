@@ -98,7 +98,7 @@ export function placeOverlay(now = false): void {
 
 export function createOverlay(): void {
   const overlay = new BrowserWindow({
-    width: 300, height: 260, show: false, frame: false, transparent: true, resizable: false, movable: false,
+    width: 300, height: 140, show: false, frame: false, transparent: true, resizable: false, movable: false,
     focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, minimizable: false, maximizable: false,
     webPreferences: { ...webPrefs, backgroundThrottling: false }
   })

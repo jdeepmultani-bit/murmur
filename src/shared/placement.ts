@@ -3,8 +3,8 @@ export type Dock = 'right' | 'left' | 'top' | 'bottom'
 export interface Rect { x: number; y: number; width: number; height: number }
 export interface Disp { id: number; workArea: Rect }
 
-const SIDE: [number, number] = [300, 260] // window size docked left/right (DIP)
-const FLAT: [number, number] = [420, 140] // docked top/bottom
+const SIDE: [number, number] = [300, 140] // window size docked left/right (DIP)
+const FLAT: [number, number] = [360, 96] // docked top/bottom
 
 const inside = (r: Rect, p: { x: number; y: number }) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
 const dist = (r: Rect, p: { x: number; y: number }) => Math.hypot(Math.max(r.x - p.x, 0, p.x - (r.x + r.width - 1)), Math.max(r.y - p.y, 0, p.y - (r.y + r.height - 1)))

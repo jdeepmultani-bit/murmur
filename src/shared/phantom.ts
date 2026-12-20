@@ -17,12 +17,16 @@ export function levels(wav: Uint8Array, tailMs = 800): { all: number; tail: numb
   return { all, tail, ms: (n / 16000) * 1000 }
 }
 
+/** Gain that lifts a quiet clip's sample peak to about 0.5 (max 40x); clips already at 0.25 or above are left alone. */
+export const normGain = (peak: number): number => (peak <= 0 || peak >= 0.25 ? 1 : Math.min(40, 0.5 / peak))
+
 /** Removes an invented closing "Thank you." (silent tail) or an invented lone "Thank you." (very short or faint clip). */
 export function dropPhantomThanks(text: string, wav: Uint8Array): string {
   const m = THANKS.exec(text)
   if (!m) return text
   const { all, tail, ms } = levels(wav)
   const alone = m.index === 0 && m[0].length >= text.trim().length
-  const phantom = alone ? ms < 2000 || all < 0.04 : tail < Math.max(0.02, all * 0.12)
+  // relative to the clip's own level, so a whispered (or peak-normalised) clip is judged like a loud one
+  const phantom = alone ? ms < 2000 || all < 0.004 : tail < all * 0.12
   return phantom ? text.slice(0, m.index).trim() : text
 }

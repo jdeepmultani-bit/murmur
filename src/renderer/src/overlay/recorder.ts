@@ -1,5 +1,6 @@
 // Microphone capture (dictation) and mic + system-audio capture (meeting notes). The mic is opened only for the duration of one dictation, then fully released.
 import { silenceCut } from '../../../shared/notes'
+import { normGain } from '../../../shared/phantom'
 
 export interface Recording { data: Uint8Array; mime: string; durationMs: number; peak: number }
 
@@ -20,6 +21,15 @@ function encodeWav(chunks: Float32Array[]): Uint8Array {
   return new Uint8Array(out.buffer)
 }
 
+const GATE = 0.0008 // loudest block RMS below this is silence, not speech (whispers sit near it)
+/** Peak-normalises a quiet clip so whisper.cpp hears whispers; callers only pass clips that passed GATE. */
+function lifted(chunks: Float32Array[]): Float32Array[] {
+  let peak = 0
+  for (const c of chunks) for (const v of c) peak = Math.max(peak, Math.abs(v))
+  const g = normGain(peak)
+  return g === 1 ? chunks : chunks.map((c) => c.map((v) => v * g))
+}
+
 export class Recorder {
   private stream: MediaStream | null = null
   private ctx: AudioContext | null = null
@@ -38,7 +48,7 @@ export class Recorder {
   private skip = 0 // samples dropped at start: the start tick plays while the mic opens and must not reach whisper
 
   private cut(): void {
-    if (this.segPeak >= 0.004) this.onSegment(encodeWav(this.chunks))
+    if (this.segPeak >= GATE) this.onSegment(encodeWav(lifted(this.chunks)))
     this.chunks = []
     this.segLen = this.quietRun = this.segPeak = 0
   }
@@ -85,7 +95,7 @@ export class Recorder {
       const r = Math.sqrt(s / x.length)
       this.segLen += x.length
       this.segPeak = Math.max(this.segPeak, r)
-      this.quietRun = r < 0.003 ? this.quietRun + x.length : 0
+      this.quietRun = r < GATE * 0.75 ? this.quietRun + x.length : 0
       // long dictations only: cut at the first 0.4 s pause after 20 s, never past 28 s (engine window is 30 s). Short ones go whole: whisper is far more accurate with the full sentence (benchmark WER 5.8% whole vs 9.3% cut at short pauses)
       this.onTail?.(r)
       if (!this.onTail && ((this.segLen >= 320000 && this.quietRun >= 6400) || this.segLen >= 448000)) this.cut()
@@ -124,13 +134,13 @@ export class Recorder {
     // keep recording briefly after key release so the last word is not clipped (Wispr: up to ~300 ms, early stop after 2 quiet 40 ms blocks)
     if (this.node) await new Promise<void>((done) => {
       let quiet = 0, n = 0
-      this.onTail = (r) => { n++; quiet = r < 0.003 ? quiet + 1 : 0; if (quiet >= 2 || n >= 5) done() }
+      this.onTail = (r) => { n++; quiet = r < GATE * 0.75 ? quiet + 1 : 0; if (quiet >= 2 || n >= 5) done() }
       setTimeout(done, 450) // safety if audio callbacks stall
     })
     this.onTail = null
     const durationMs = this.stream ? performance.now() - this.startedAt : 0
     const peak = this.peak
-    const data = encodeWav(this.segPeak >= 0.004 ? this.chunks : [])
+    const data = encodeWav(this.segPeak >= GATE ? lifted(this.chunks) : [])
     this.release()
     return { data, mime: 'audio/wav', durationMs, peak }
   }
