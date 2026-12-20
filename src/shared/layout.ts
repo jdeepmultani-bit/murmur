@@ -8,7 +8,7 @@ export const COMMA = /\s*(?:(?<!\d),|,(?!\d))\s*/
 
 // Items of a real list are noun phrases or commands ("milk", "call Sam"), never clauses or interjections.
 const NOT_ITEM = /^(?:i|i'm|i've|i'll|you|we|he|she|they|it|it's|that|this|there|so|but|because|if|when|then|yeah|yes|no|ok|okay|thanks|thank|bye|see|maybe|not|just|like|well|also)\b/i
-const CUE = /^(.*\b(?:need(?: to (?:get|buy|do))?|buy|bought|get|got|grab|grabbed|pick up|picked up|bring|brought|include[sd]?|including|following|things?|items?|list|changes?|updates?|fixes|tasks?|steps?|points?|reasons?|issues?|problems?|to-?dos?|to do)\b:?)\s+(.+)$/i
+const CUE = /^(.*\b(?:need(?: to (?:get|buy|do))?|buy|bought|grab|grabbed|pick up|picked up|bring|brought|include[sd]?|including|following|things to (?:do|buy|get)|items?|list|changes?|updates?|fixes|tasks?|steps?|points?|reasons?|issues?|problems?|to-?dos?|to do)\b:?)\s+(.+)$/i
 
 function splitItems(parts: string[]): string[] {
   const last = parts[parts.length - 1]
@@ -117,7 +117,8 @@ export function autoList(t: string): string {
     .trim()
 }
 
-const GREET = /^((?:hi|hey|hello|hiya|dear|good (?:morning|afternoon|evening)|morning|afternoon)(?: there| all| team| everyone| guys)?(?: \p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)?)?)[,!.]?\s+(?=\S)/iu
+// no i flag, so the name must really be capitalised ("Hey can you ..." is not "Hey Can,"); a bare greeting word needs its own punctuation
+const GREET = /^((?:[Hh]i|[Hh]ey|[Hh]ello|[Hh]iya|[Dd]ear|[Gg]ood (?:[Mm]orning|[Aa]fternoon|[Ee]vening)|[Mm]orning|[Aa]fternoon)(?: there| all| team| everyone| guys)?(?: (?!I(?!\p{L}))\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)?)?)(?:[,!.]\s*|(?<=(?: there| all| team| everyone| guys| \p{Lu}[\p{L}'’-]*))\s+)(?=\S)/u
 const SURE = 'kind regards|best regards|warm regards|regards|best wishes|all the best|yours sincerely|yours truly|sincerely|cheers|best|speak soon|talk soon|take care'
 const SIGN = new RegExp(String.raw`(?:^|(?<=[,.;!?]))\s*\b(${SURE}|many thanks|thanks again|thank you|thanks)\b[,.!]?(?:\s+from)?((?:\s+\p{Lu}[\p{L}'’.-]*){0,3})[.!]?\s*$`, 'iu')
 
