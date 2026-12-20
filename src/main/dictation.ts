@@ -9,14 +9,18 @@ import { addHistory, db } from './store'
 import { joinSegments } from './stt'
 import { activeVaultTerms } from '../shared/vaultTerms'
 import { mergeSnippets } from '../shared/vaultSnippets'
-import { dropPhantomThanks, liftWav, SPEECH_FLOOR } from '../shared/phantom'
+import { dropPhantomThanks, levels, liftWav, SPEECH_FLOOR } from '../shared/phantom'
 import { foregroundApp, foregroundTitle, insertEmail, insertSubject, keysDown } from './platform'
 import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
 import { showDash, toOverlay } from './windows'
 
 /** Speech to text with the chosen engine. One Groq attempt per request; it falls back only to a backup that is ready, never on a rejected key. */
 export async function stt(audio: Uint8Array): Promise<string> {
-  return dropPhantomThanks(await sttRaw(liftWav(audio)), audio) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
+  const raw = await sttRaw(liftWav(audio)) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
+  const kept = dropPhantomThanks(raw, audio)
+  const l = levels(audio)
+  logTo('timing.log', `levels: peak ${l.all.toFixed(4)} speech ${l.speechMs}ms of ${Math.round(l.ms)}ms${kept === raw ? '' : ` | dropped "${raw.slice(0, 40)}"`}`)
+  return kept
 }
 const RANK = { groq: 0, local: 1, fallback: 2 }
 /** Parallel chunks finish in any order: the dictation's "via" is the worst of its parts (fallback > local > groq). */

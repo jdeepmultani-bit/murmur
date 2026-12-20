@@ -1,7 +1,9 @@
 // Whisper invents "Thank you." when audio ends in silence or noise. Real speech is never touched: the words are only dropped
 // when the sound itself shows nobody said them (a silent tail, or a clip that is nothing but a faint blip).
 /** A clip that is only one of these is almost always whisper inventing it on silence or a click (see phantom.ts). */
-export const STOCK_PHRASE = /^\s*(?:thank you|thanks|you|bye|okay|ok)(?: (?:so|very) much)?[.!]*\s*$|^\s*thanks for watching[.!]*\s*$/i
+export const STOCK_PHRASE = /^\s*(?:thank you|thanks|bye|okay|ok)(?: (?:so|very) much)?[.!]*\s*$/i
+/** Whisper's whole-clip inventions on room noise (video intros/outros, a lone "you"): almost never dictated alone, so they need clear speech to stay. */
+export const VIDEO_PHRASE = /^\s*(?:you|thanks for watching|thank you for watching|welcome to (?:the|my|this) (?:video|channel)|(?:please )?(?:like and )?subscribe(?: to (?:the|my) channel)?|see you (?:in the next (?:video|one)|next time)|subtitles by .*|(?:i'?ll )?see you (?:later|soon))[.!]*\s*$/i
 
 const THANKS = /(?:^|(?<=[.!?]\s))\s*(?:thank you|thanks)(?: (?:so|very) much)?(?: for (?:listening|watching))?[.!]*\s*$/i
 
@@ -51,6 +53,7 @@ export function liftWav(wav: Uint8Array): Uint8Array {
 /** Removes an invented closing "Thank you." (silent tail) or an invented lone "Thank you." (very short or faint clip). */
 export function dropPhantomThanks(text: string, wav: Uint8Array): string {
   const { all, tail, speechMs } = levels(wav)
+  if (VIDEO_PHRASE.test(text)) return speechMs < 400 ? '' : text
   if (STOCK_PHRASE.test(text)) return speechMs < 150 ? '' : text
   const m = THANKS.exec(text)
   return m && tail < all * 0.12 ? text.slice(0, m.index).trim() : text // relative: a whispered clip is judged like a loud one

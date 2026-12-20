@@ -49,4 +49,10 @@ describe('phantom thank you', () => {
   it('leaves other text alone', () => {
     expect(dropPhantomThanks('Thanks for the update, I will check.', wav([3, 0.3], [1, 0.001]))).toBe('Thanks for the update, I will check.')
   })
+  it('drops whole-clip video phrases from room noise, keeps them when clearly spoken', () => {
+    const noisy = wav([0.3, 0], [1.2, 0.03], [0.3, 0.004]) // a burst of room noise: ~1.2 s above the floor would pass the 150 ms rule
+    for (const t of ['Welcome to the video.', 'you', 'You', 'Thanks for watching!', 'Please subscribe.', 'See you next time.']) expect(dropPhantomThanks(t, wav([0.3, 0], [0.25, 0.03], [0.5, 0.004]))).toBe('')
+    expect(dropPhantomThanks('Welcome to the video.', wav([0.5, 0], [1.6, 0.3], [0.5, 0]))).toBe('Welcome to the video.')
+    expect(dropPhantomThanks('Welcome to the video series, part two.', noisy)).toBe('Welcome to the video series, part two.')
+  })
 })
