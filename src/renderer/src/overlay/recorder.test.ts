@@ -8,10 +8,11 @@ describe('pause and tick rules', () => {
     expect(pauseBelow(0.005)).toBe(SPEECH_FLOOR)
     expect(pauseBelow(0.1)).toBeCloseTo(0.02)
   })
-  it('tick window: none when off, 0.2 s latency fallback, capped', () => {
+  it('tick window: none when off, follows the real latency (0.05 s fallback), capped, never the old 150-340 ms guess', () => {
     expect(tickWindow(0, false)).toBeNull()
-    expect(tickWindow(undefined, true)).toEqual([2400, 5440])
-    expect(tickWindow(2, true)![1]).toBe(Math.round(0.4 * 16000))
+    expect(tickWindow(undefined, true)).toEqual([480, 4000])
+    expect(tickWindow(0.042, true)).toEqual([352, 3872])
+    expect(tickWindow(2, true)![1]).toBe(Math.round(0.46 * 16000))
   })
 })
 

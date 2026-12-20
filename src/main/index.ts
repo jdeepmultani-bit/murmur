@@ -14,7 +14,7 @@ import { buildTrayMenu, createOverlay, isOverlay, showDash, toOverlay, watchDisp
 import { endDrag } from './drag'
 import { registerIpc } from './ipc'
 import { applyEngine, notesTranscribe, stopNotesEngine, warmNotesEngine } from './engine'
-import { cancel, processAudio, ptt, releaseHold, start, stop } from './dictation'
+import { cancel, prime, processAudio, ptt, releaseHold, start, stop } from './dictation'
 
 // ---------------------------------------------------------------- lifecycle
 app.commandLine.appendSwitch('disable-background-networking')
@@ -55,6 +55,7 @@ else {
       else if (a === 'stop') stop()
       else if (a === 'cancel') cancel()
       else if (a === 'handsfree') toOverlay('handsfree')
+      else if (a === 'prime') prime()
     }, onCombo)
     engine.setThreads(db.settings.threads) // also updates status.threads; no process yet, so nothing is killed
     engine.onStatus = () => pushState()

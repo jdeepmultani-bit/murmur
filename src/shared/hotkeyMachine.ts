@@ -1,7 +1,7 @@
 // Double-tap trigger state machine. Pure: callers pass timestamps (ms).
 // Double-tap = start on the 2nd press. Held past holdMs = push-to-talk (release stops).
-// Released quickly = hands-free (next double-tap stops). Esc cancels.
-export type HotkeyAction = 'start' | 'stop' | 'cancel' | 'handsfree' | null
+// Released quickly = hands-free (next double-tap stops). Esc cancels. A first tap while idle is 'prime' (the mic may open early).
+export type HotkeyAction = 'start' | 'stop' | 'cancel' | 'handsfree' | 'prime' | null
 
 export class HotkeyMachine {
   private lastDown = -Infinity
@@ -34,7 +34,7 @@ export class HotkeyMachine {
       return 'stop'
     }
     this.lastDown = t
-    return null
+    return this.recording ? null : 'prime'
   }
 
   triggerUp(t: number): HotkeyAction {

@@ -9,7 +9,7 @@ import { addHistory, db } from './store'
 import { joinSegments } from './stt'
 import { activeVaultTerms } from '../shared/vaultTerms'
 import { mergeSnippets } from '../shared/vaultSnippets'
-import { dropPhantomThanks, levels, liftWav, SPEECH_FLOOR } from '../shared/phantom'
+import { CLIPPED, dropPhantomThanks, levels, liftWav, SPEECH_FLOOR } from '../shared/phantom'
 import { foregroundApp, foregroundTitle, insertEmail, insertSubject, keysDown } from './platform'
 import { combos, engine, groqKey, localFirst, logTo, machine, overlayLog, type Phase, pushState, S } from './state'
 import { showDash, toOverlay } from './windows'
@@ -19,9 +19,12 @@ export async function stt(audio: Uint8Array): Promise<string> {
   const raw = await sttRaw(liftWav(audio)) // quiet (whispered) clips are lifted for whisper; the phantom check sees the raw level
   const kept = dropPhantomThanks(raw, audio)
   const l = levels(audio)
-  logTo('timing.log', `levels: peak ${l.all.toFixed(4)} speech ${l.speechMs}ms of ${Math.round(l.ms)}ms${kept === raw ? '' : ` | dropped "${raw.slice(0, 40)}"`}`)
+  if (l.clipped >= CLIPPED) clippedId = S.sessionId
+  logTo('timing.log', `levels: peak ${l.all.toFixed(4)} clipped ${(l.clipped * 100).toFixed(2)}% speech ${l.speechMs}ms of ${Math.round(l.ms)}ms${kept === raw ? '' : ` | dropped "${raw.slice(0, 40)}"`}`)
   return kept
 }
+let clippedId = -1 // session whose audio was overdriven
+let clipNoticeDay = '' // the too-loud notice shows once a day, not on every dictation
 const RANK = { groq: 0, local: 1, fallback: 2 }
 /** Parallel chunks finish in any order: the dictation's "via" is the worst of its parts (fallback > local > groq). */
 const markVia = (v: keyof typeof RANK): void => void (RANK[v] > RANK[S.sttVia] && (S.sttVia = v))
@@ -77,8 +80,20 @@ export const ptt = new PushToTalk(
 )
 export const releaseHold = () => (ptt.reset(), combos.endHold(), clearInterval(S.lostKeyCheck))
 
+/** First tap of a double-tap: the overlay opens the mic early so the first word is not lost (recorder.ts Mic; it skips this during notes). Not on hold combos: Ctrl+Alt also starts other shortcuts. */
+export function prime(): void {
+  if (S.phase === 'idle') toOverlay('prime', { deviceId: db.settings.micDeviceId })
+}
+
+let tStart = 0 // hotkey time, for the onset log
+/** Overlay: the dictation's first kept sample (pre-roll included) is from liveAt. Negative = the pre-roll reaches back before the hotkey. */
+export function logOnset(liveAt: number, preMs: number, warm: boolean): void {
+  logTo('timing.log', `onset: audio from ${Math.round(liveAt - tStart)}ms after the hotkey (${warm ? 'warm mic' : 'mic opened'}, pre-roll ${Math.round(preMs)}ms)`)
+}
+
 export function start(fromButton: boolean): void {
   if (S.phase !== 'idle') return
+  tStart = Date.now()
   if (localFirst() && engine.status.state === 'error' && !(db.settings.engineMode === 'localThenGroq' && groqKey())) {
     machine.sync(false)
     toOverlay('error', { message: engine.status.error ?? 'Speech engine is not available' })
@@ -213,7 +228,9 @@ export async function processAudio(id: number, audio: Uint8Array, mime: string, 
     logTo('timing.log', `stages: stop->audio ${tAudio - tStop}ms, stt ${ms.stt}ms, ai ${ms.ai}ms, paste ${Date.now() - tPaste}ms, total ${Date.now() - tStop}ms`)
     addHistory({ id: `${Date.now()}-${id}`, at: Date.now(), raw, text, app: S.targetApp, words: wordCount(text), durationMs, via: how === 'groq' ? 'groq' : 'local' }, fx)
     S.failed = null
+    const day = new Date().toDateString()
     if (how === 'fallback') toOverlay('note', { message: 'Used this PC (Groq unavailable)' })
+    else if (clippedId === id && clipNoticeDay !== day) (clipNoticeDay = day, toOverlay('note', { message: 'Your mic is too loud: lower its level in Windows Sound settings' })) // clipped audio garbles whisper; no auto gain (it ate whispers)
     else toOverlay('done')
     pushState()
     if (email && !subject && hasSubjectBox(S.targetApp, S.targetTitle)) void autoSubject(id, text, S.targetApp, S.targetTitle) // after the paste: never delays typing

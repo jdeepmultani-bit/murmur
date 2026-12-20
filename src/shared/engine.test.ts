@@ -67,11 +67,11 @@ describe('resolveStyle', () => {
 describe('HotkeyMachine', () => {
   it('double-tap then release = hands-free, double-tap again = stop', () => {
     const m = new HotkeyMachine(400, 350)
-    expect(m.triggerDown(0)).toBe(null)
+    expect(m.triggerDown(0)).toBe('prime') // idle first tap: the mic may open early
     expect(m.triggerUp(80)).toBe(null)
     expect(m.triggerDown(200)).toBe('start')
     expect(m.triggerUp(280)).toBe('handsfree')
-    expect(m.triggerDown(5000)).toBe(null)
+    expect(m.triggerDown(5000)).toBe(null) // first tap of the stop pair: already recording, no prime
     expect(m.triggerUp(5080)).toBe(null)
     expect(m.triggerDown(5200)).toBe('stop')
     expect(m.triggerUp(5260)).toBe(null)
@@ -83,13 +83,13 @@ describe('HotkeyMachine', () => {
     expect(m.triggerDown(400)).toBe(null) // auto-repeat ignored
     expect(m.triggerUp(3000)).toBe('stop')
   })
-  it('slow taps do nothing; other keys break the pair', () => {
+  it('slow taps never start (each only primes); other keys break the pair', () => {
     const m = new HotkeyMachine(400, 350)
     m.triggerDown(0); m.triggerUp(50)
-    expect(m.triggerDown(900)).toBe(null)
+    expect(m.triggerDown(900)).toBe('prime')
     m.triggerUp(950)
     m.otherDown(false)
-    expect(m.triggerDown(1000)).toBe(null)
+    expect(m.triggerDown(1000)).toBe('prime')
   })
   it('Esc cancels only while recording', () => {
     const m = new HotkeyMachine()
@@ -213,5 +213,32 @@ describe('review fixes', () => {
   })
   it('default threads are even and within 2..8', () => {
     expect([1, 4, 6, 10, 12, 32].map(defaultThreads)).toEqual([2, 2, 2, 4, 6, 8])
+  })
+})
+
+describe('numbers, times, VAT and split near-misses', () => {
+  it('never puts a space inside a number, even in a list or a restated clause', () => {
+    expect(cleanup('It costs £1,249.50 including VAD.', base)).toBe('It costs £1,249.50 including VAT.')
+    expect(cleanup('We need 10,000 units, 20,000 cups and 5 boxes.', { ...base, lists: true })).not.toMatch(/\d, \d|\d:\n/)
+    expect(cleanup('I want 3, 5 or 7.', base)).toBe('I want 3, 5 or 7.')
+  })
+  it('h.mm before am/pm is a clock time, nothing else is', () => {
+    expect(cleanup('Meet at 4.15pm or 11.30 am.', base)).toBe('Meet at 4:15pm or 11:30am.')
+    expect(cleanup('Call at 4.15 pm.', base)).toBe('Call at 4:15pm.')
+    expect(cleanup('It grew 4.15 percent, version 1.4.15pm, 13.15pm, 4.75pm.', base)).toBe('It grew 4.15 percent, version 1.4.15pm, 13.15pm, 4.75pm.')
+  })
+  it('VAD becomes VAT only after money or a tax word', () => {
+    expect(cleanup('That is £20 plus VAD, no VAD on books.', base)).toBe('That is £20 plus VAT, no VAT on books.')
+    expect(cleanup('The VAD model detects speech.', base)).toBe('The VAD model detects speech.')
+  })
+  it('a known word split in two is joined only when it sounds the same', () => {
+    const v = ['Purelymail']
+    expect(fuzzyDictionary('use purely male today', v)).toBe('use Purelymail today')
+    expect(fuzzyDictionary('it was purely made up', v)).toBe('it was purely made up')
+    expect(fuzzyDictionary('go to it, in to them', ['GoToIt', 'Intothem'])).toBe('go to it, in to them') // 1-2 letter common words never join
+  })
+  it('replacement targets fix the case of lowercase hits but leave other words alone', () => {
+    const o = { ...base, replacements: [{ from: 'cypher', to: 'Cipher' }] }
+    expect(cleanup('open cipher and the cypher dashboard', o)).toBe('Open Cipher and the Cipher dashboard')
   })
 })

@@ -3,6 +3,8 @@
 // except the user's own name after a sign-off (from setup) replacing what whisper heard for it.
 const cap = (s: string) => s.replace(/^\p{Ll}/u, (c) => c.toUpperCase())
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
+/** Splits at commas, but never inside a number ("1,249.50", "10,000"). */
+export const COMMA = /\s*(?:(?<!\d),|,(?!\d))\s*/
 
 // Items of a real list are noun phrases or commands ("milk", "call Sam"), never clauses or interjections.
 const NOT_ITEM = /^(?:i|i'm|i've|i'll|you|we|he|she|they|it|it's|that|this|there|so|but|because|if|when|then|yeah|yes|no|ok|okay|thanks|thank|bye|see|maybe|not|just|like|well|also)\b/i
@@ -38,7 +40,7 @@ function listify(sentence: string): string {
   let body = sentence.trim()
   if (!body.includes(',')) return sentence
   body = body.replace(/[.!?]+$/, '')
-  const parts = body.split(/\s*,\s*/)
+  const parts = body.split(COMMA)
   let intro = ''
   let items: string[] = []
   const rep = repeated(parts)
@@ -77,7 +79,7 @@ const CUE_END = /\b(?:changes|updates|fixes|tasks|steps|things|items|points|reas
 function bulletsAfterCue(sentence: string): string | null {
   const body = sentence.trim().replace(/[.!?]+$/, '')
   if (!body.includes(',')) return null
-  const items = splitItems(body.split(/\s*,\s*/)).map((i, n) => (n === 0 ? i.replace(/^(?:i|we)\s+/i, '') : i))
+  const items = splitItems(body.split(COMMA)).map((i, n) => (n === 0 ? i.replace(/^(?:i|we)\s+/i, '') : i))
   return okItems(items, 8) ? items.map((i) => `- ${cap(i)}`).join('\n') + '\n' : null
 }
 function listLine(line: string): string {
