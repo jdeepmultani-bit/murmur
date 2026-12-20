@@ -227,12 +227,12 @@ export function SettingsPage({ s, update }: P) {
         </Card>
 
         <Card title="Appearance & system">
-          <Row label="Look" hint="Copper Ink or Field Notes.">
+          <Row label="Look" hint="Apple calm or ColorOS fresh.">
             <Segmented
               value={st.look}
               options={[
-                { value: 'copper', label: 'Copper Ink' },
-                { value: 'field', label: 'Field Notes' }
+                { value: 'calm', label: 'Apple calm' },
+                { value: 'fresh', label: 'ColorOS fresh' }
               ]}
               onChange={(v) => update({ look: v })}
             />

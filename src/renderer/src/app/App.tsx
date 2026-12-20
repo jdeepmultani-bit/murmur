@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppState, Settings } from '../../../shared/types'
 import { api, getState } from '../api'
 import { Icon, Logo } from '../icons'
@@ -8,7 +8,7 @@ import { activeChoice, EngineChooser, GroqSetup, KeyCapture } from './setup'
 import { comboLabel } from '../../../shared/hotkeyMachine'
 import { Notetaker } from './notetaker'
 import { Insights } from './insights'
-import { MicTest } from './ui'
+import { MicTest, useSlider } from './ui'
 
 // The OS theme: Electron's nativeTheme follows the Theme setting, so prefers-color-scheme already holds light/dark.
 const dark = matchMedia('(prefers-color-scheme: dark)')
@@ -39,7 +39,12 @@ export function App() {
   useEffect(() => {
     if (look) document.documentElement.setAttribute('data-look', look)
   }, [look])
+  const navRef = useSlider<HTMLElement>(`${page}${!!s?.settings.onboarded}`)
+  const mainRef = useRef<HTMLElement>(null)
+  // page entrance: cards rise in one after another (48 ms apart, first 7 only)
+  useLayoutEffect(() => mainRef.current?.querySelectorAll<HTMLElement>('.card').forEach((c, i) => c.style.setProperty('--order', String(Math.min(6, i)))), [page, !s])
   if (!s) return <div className="boot" />
+  const cloud = s.settings.engineMode !== 'local' || s.settings.groqFormat
   const update = (patch: Partial<Settings>) => {
     setS({ ...s, settings: { ...s.settings, ...patch } })
     void api.invoke('settings:set', patch)
@@ -55,41 +60,31 @@ export function App() {
         <div className="frame">
           <aside className={`side ${s.settings.paused ? 'paused' : ''}`}>
             <div className="brand">
-              <Logo size={24} />
+              <Logo size={31} />
               <span>Murmur</span>
             </div>
-            <nav className="nav" aria-label="Main">
+            <nav className="nav" aria-label="Main" ref={navRef}>
+              <i className="pill" aria-hidden="true" />
               {NAV.map((n) => (
                 <button key={n.id} className="navItem" aria-current={page === n.id ? 'page' : undefined} onClick={() => setPage(n.id)}>
-                  <Icon name={n.icon} size={16} stroke={1.6} />
-                  {n.label}
+                  <Icon name={n.icon} size={17} />
+                  <span>{n.label}</span>
                 </button>
               ))}
             </nav>
-            <div className="sideStatus">
-              <strong>
+            <div className="sideStatus" title={(s.settings.paused ? 'Shortcut is off. ' : s.settings.handsfreeKeys.length ? `${comboLabel(s.settings.handsfreeKeys)} to dictate. ` : `Double-tap ${keyName(s.settings.triggerKey)} to dictate. `) + (cloud ? 'Speech or text is sent to Groq for the features you switched on. Everything else stays on this PC.' : 'Murmur makes no network requests. Speech is transcribed on this PC.')}>
+              <b>
                 <i className="statusDot" />
-                <span>{s.settings.paused ? 'Paused' : 'Ready'}</span>
-              </strong>
-              <small className="muted">
-                {s.settings.paused ? 'Shortcut is off.' : s.settings.handsfreeKeys.length ? <><kbd>{comboLabel(s.settings.handsfreeKeys)}</kbd> to dictate</> : <>Double-tap <kbd>{keyName(s.settings.triggerKey)}</kbd> to dictate</>}
-              </small>
-              {s.settings.engineMode !== 'local' || s.settings.groqFormat ? (
-                <small className="muted netNote" title="Speech or text is sent to Groq for the features you switched on. Everything else stays on this PC.">
-                  <Icon name="shield" size={13} stroke={1.6} /> Groq cloud in use
-                </small>
-              ) : (
-                <small className="muted netNote" title="Murmur makes no network requests. Speech is transcribed on this PC.">
-                  <Icon name="shield" size={13} stroke={1.6} /> Offline · 0 network requests
-                </small>
-              )}
-              <button className="btn" onClick={() => update({ paused: !s.settings.paused })}>
-                <Icon name={s.settings.paused ? 'play' : 'pause'} size={13} stroke={1.6} />
+                {s.settings.paused ? 'Dictation paused' : 'Ready to dictate'}
+              </b>
+              <p className="netNote">{cloud ? 'Groq cloud in use' : 'Offline speech engine'}</p>
+              <button className="btn ghost" onClick={() => update({ paused: !s.settings.paused })}>
+                <Icon name={s.settings.paused ? 'play' : 'pause'} size={16} />
                 <span>{s.settings.paused ? 'Resume' : 'Pause'}</span>
               </button>
             </div>
           </aside>
-          <main className={`content ${page === 'home' || page === 'notes' ? page : ''}`} key={page}>
+          <main className={`content ${page === 'home' || page === 'notes' ? page : ''}`} key={page} ref={mainRef}>
             {s.engine.state !== 'ready' && page !== 'settings' && (
               <div className={`banner ${s.engine.state === 'error' ? 'warn' : ''}`}>
                 <Icon name="shield" size={16} />
@@ -101,7 +96,7 @@ export function App() {
                 )}
               </div>
             )}
-            {page === 'home' && <Home {...props} />}
+            {page === 'home' && <Home {...props} go={setPage} />}
             {page === 'notes' && <Notetaker s={s} />}
             {page === 'insights' && <Insights s={s} />}
             {page === 'history' && <History {...props} />}

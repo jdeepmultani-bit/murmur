@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../icons'
 
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={label} className={`toggle ${on ? 'on' : ''}`} onClick={() => onChange(!on)}>
-      <span />
-    </button>
-  )
+  return <button role="switch" aria-checked={on} aria-label={label} className={`toggle ${on ? 'on' : ''}`} onClick={() => onChange(!on)} />
 }
 
 /** Arrow-key handler for a row of tabs or radios (put on the container): Left/Right wrap, Home/End jump; focus moves and the item is chosen. */
@@ -22,23 +20,62 @@ export function arrowNav(e: React.KeyboardEvent<HTMLElement>): void {
   to.click()
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+/** Puts the sliding pill (::before, or a child .pill for vertical lists) under the chosen item: writes --x/--y/--w/--h on the container. */
+export function useSlider<T extends HTMLElement>(dep: unknown, selector = '.on,[aria-current="page"]') {
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const place = () => {
+      const el = box.querySelector<HTMLElement>(selector)
+      box.classList.toggle('noPill', !el)
+      if (!el) return
+      box.style.setProperty('--x', `${el.offsetLeft}px`)
+      box.style.setProperty('--y', `${el.offsetTop}px`)
+      box.style.setProperty('--w', `${el.offsetWidth}px`)
+      box.style.setProperty('--h', `${el.offsetHeight}px`)
+    }
+    place()
+    requestAnimationFrame(() => box.classList.add('ready')) // no slide-in from 0 on first paint
+    const ro = new ResizeObserver(place)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [dep, selector])
+  return ref
+}
+
+/** Pill-style choice. `tabs` makes it a tablist (Style page apps, Notetaker tabs); otherwise a radio group. */
+export function Segmented<T extends string>({ value, options, onChange, tabs, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; tabs?: boolean; label?: string }) {
+  const ref = useSlider<HTMLDivElement>(value)
   return (
-    <div className="seg" role="radiogroup" onKeyDown={arrowNav}>
-      {options.map((o) => (
-        <button key={o.value} role="radio" aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
-          {o.label}
-        </button>
-      ))}
+    <div ref={ref} className={`seg${tabs ? ' tabs' : ''}`} role={tabs ? 'tablist' : 'radiogroup'} aria-label={label} onKeyDown={arrowNav}>
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <button key={o.value} role={tabs ? 'tab' : 'radio'} {...(tabs ? { 'aria-selected': on } : { 'aria-checked': on })} tabIndex={on ? 0 : -1} className={on ? 'on' : ''} onClick={() => onChange(o.value)}>
+            {o.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-export function Card({ title, desc, children, actions }: { title?: string; desc?: ReactNode; children?: ReactNode; actions?: ReactNode }) {
+/** Rounded square with a line icon. tone: '' = accent tint, c2/c3/c4 = mint/peach/rose (all tint-greens in calm). */
+export function Chip({ icon, tone = '', small }: { icon: string; tone?: string; small?: boolean }) {
   return (
-    <section className="card">
+    <span className={`chipIcon ${tone}${small ? ' sm' : ''}`}>
+      <Icon name={icon} size={small ? 15 : 19} />
+    </span>
+  )
+}
+
+export function Card({ title, desc, icon, tone, children, actions, className = '' }: { title?: string; desc?: ReactNode; icon?: string; tone?: string; children?: ReactNode; actions?: ReactNode; className?: string }) {
+  return (
+    <section className={`card ${className}`}>
       {title && (
         <header className="cardHead">
+          {icon && <Chip icon={icon} tone={tone} />}
           <div className="grow">
             <h3>{title}</h3>
             {desc && <p className="muted">{desc}</p>}
@@ -66,12 +103,43 @@ export function Row({ label, hint, children }: { label: string; hint?: ReactNode
 export function PageHead({ title, sub, children }: { title: string; sub: ReactNode; children?: ReactNode }) {
   return (
     <header className="pageHead">
-      <div>
+      <div className="grow">
         <h1>{title}</h1>
         <p className="muted">{sub}</p>
       </div>
       {children}
     </header>
+  )
+}
+
+/** Counts up from 0 over 700 ms (cubic ease-out) the first time it shows; later changes (state pushes) jump straight to the value. */
+export function useCountUp(target: number): number {
+  const [v, setV] = useState(reduced.matches ? target : 0)
+  const done = useRef(reduced.matches)
+  useEffect(() => {
+    if (done.current) return setV(target)
+    const start = performance.now()
+    let raf = 0
+    const frame = (now: number) => {
+      const f = Math.min(1, (now - start) / 700)
+      setV(target * (1 - Math.pow(1 - f, 3)))
+      if (f < 1) raf = requestAnimationFrame(frame)
+      else done.current = true
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [target])
+  return v
+}
+
+/** A big counted-up number with an optional small unit, e.g. <Num value={144} unit="wpm" />. */
+export function Num({ value, unit, fmt = (n) => Math.round(n).toLocaleString('en-GB') }: { value: number; unit?: string; fmt?: (n: number) => string }) {
+  const v = useCountUp(value)
+  return (
+    <span className="metric">
+      <span>{fmt(v)}</span>
+      {unit && <span className="unit">{unit}</span>}
+    </span>
   )
 }
 
