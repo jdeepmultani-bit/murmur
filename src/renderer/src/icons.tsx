@@ -38,15 +38,12 @@ export function Icon({ name, size = 18, stroke = 1.8 }: { name: keyof typeof P |
   )
 }
 
+// the mark from the Copper Ink mock; colours follow the look's tokens (--accent plate, --on-accent bars)
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 512 512" aria-label="Murmur">
-      <rect width="512" height="512" rx="128" fill="#6d4aff" />
-      <g fill="#fff">
-        <rect x="148" y="196" width="48" height="120" rx="24" />
-        <rect x="232" y="132" width="48" height="248" rx="24" />
-        <rect x="316" y="196" width="48" height="120" rx="24" />
-      </g>
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-label="Murmur">
+      <rect width="64" height="64" rx="10" style={{ fill: 'var(--accent, #963c24)' }} />
+      <path style={{ fill: 'var(--on-accent, #fff)' }} d="M11 34h6v7h-6zM20 27h6v14h-6zM29 19h6v22h-6zM38 23h6v18h-6zM47 30h6v11h-6z" />
     </svg>
   )
 }
