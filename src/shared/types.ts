@@ -12,7 +12,7 @@ export interface Settings {
   micDeviceId: string
   language: string
   threads: number // whisper.cpp CPU threads
-  settingsV: number // one-time migrations done (2 = threads default)
+  settingsV: number // one-time migrations done (2 = threads default, 3 = idle unload default)
   british: boolean
   rewrite: boolean // adds British spelling, repeated-word collapse and the rarer comma-wrapped fillers (", sort of,", ", kind of,", ", I mean,"). Always on regardless: capitals, punctuation, um/uh, spoken corrections ("scratch that") and pure pause fillers (", like,", ", you know,", a leading "Basically,", a doubled "kind of kind of")
   styles: Record<'personal' | 'work' | 'email' | 'other', Style>

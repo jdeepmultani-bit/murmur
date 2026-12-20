@@ -29,3 +29,12 @@ describe('look migration', () => {
     expect(db.settings.look).toBe('calm')
   })
 })
+
+describe('idle unload migration', () => {
+  const run = (saved: object) => (fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(saved)), load(), db.settings.unloadModelMin)
+  it('a 0 saved before v3 becomes the 10 minute default, once', () => {
+    expect(run({ settingsV: 2, unloadModelMin: 0 })).toBe(10)
+    expect(run({ settingsV: 3, unloadModelMin: 0 })).toBe(0) // turned off on purpose after v3: kept
+  })
+  it('keeps a chosen value', () => expect(run({ settingsV: 2, unloadModelMin: 30 })).toBe(30))
+})
