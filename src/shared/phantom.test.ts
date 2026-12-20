@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropPhantomThanks, normGain } from './phantom'
+import { dropPhantomThanks, levels, liftWav, normGain } from './phantom'
 
 // 16 kHz mono WAV: `segments` of [seconds, amplitude 0-1]
 function wav(...segments: [number, number][]): Uint8Array {
@@ -34,6 +34,15 @@ describe('phantom thank you', () => {
     expect(dropPhantomThanks('Thank you.', wav([1.2, 0.2]))).toBe('')
     expect(dropPhantomThanks('Thank you.', wav([3, 0.002]))).toBe('')
     expect(dropPhantomThanks('Thank you.', wav([3, 0.3]))).toBe('Thank you.')
+  })
+  it('liftWav raises a quiet clip to peak ~0.5 and leaves loud or silent ones alone', () => {
+    const quiet = wav([1, 0.02])
+    expect(levels(liftWav(quiet)).all).toBeCloseTo(0.5, 1)
+    expect(levels(quiet).all).toBeCloseTo(0.02, 2) // input untouched
+    const loud = wav([1, 0.4])
+    expect(liftWav(loud)).toBe(loud)
+    const silent = wav([1, 0])
+    expect(liftWav(silent)).toBe(silent)
   })
   it('leaves other text alone', () => {
     expect(dropPhantomThanks('Thanks for the update, I will check.', wav([3, 0.3], [1, 0.001]))).toBe('Thanks for the update, I will check.')

@@ -3,6 +3,7 @@ import { api } from '../api'
 import { Icon } from '../icons'
 import { chime, NotesRecorder, Recorder, Superseded } from './recorder'
 import { comboLabel } from '../../../shared/hotkeyMachine'
+import { SPEECH_FLOOR } from '../../../shared/phantom'
 
 type Phase = 'idle' | 'listening' | 'processing' | 'done' | 'error' | 'empty'
 const KEY_LABEL: Record<string, string> = { CapsLock: 'Caps Lock', CtrlRight: 'Right Ctrl', AltRight: 'Right Alt' }
@@ -89,7 +90,7 @@ export function Overlay() {
                 m.deviceId,
                 (b, rms) => {
                   bands.current = b
-                  const q = rms < 0.0008
+                  const q = rms < SPEECH_FLOOR
                   if (q !== quietRef.current) setQuiet((quietRef.current = q))
                 },
                 (wav) => api.send('dictate:chunk', m.id, wav),
@@ -117,6 +118,13 @@ export function Overlay() {
             } else {
               nrec.current.stop()
               setNotes(false)
+            }
+            break
+          case 'hover': // main owns hover from the real cursor position
+            setHover(m.inside)
+            if (!m.inside) {
+              drag.current = null
+              swallowClick.current = false
             }
             break
           case 'handsfree':
@@ -157,10 +165,18 @@ export function Overlay() {
     []
   )
 
-  const mouse = (inside: boolean) => {
-    setHover(inside)
-    api.send('overlay:mouse', inside)
+  const dockEl = useRef<HTMLDivElement | null>(null)
+  // main decides when the window takes the mouse, from this rect (window-relative DIP)
+  const sendRect = () => {
+    const r = dockEl.current?.getBoundingClientRect()
+    if (r) api.send('overlay:rect', { x: r.x, y: r.y, width: r.width, height: r.height })
   }
+  useEffect(() => {
+    sendRect()
+    const ro = new ResizeObserver(sendRect)
+    dockEl.current && ro.observe(dockEl.current)
+    return () => ro.disconnect()
+  }, [dock, phase, hover])
   const active = phase === 'listening' || phase === 'processing'
   const showLabel = !!note // transient status only; hover labels live on each button
 
@@ -171,9 +187,8 @@ export function Overlay() {
       </div>
 
       <div
+        ref={dockEl}
         className="dock"
-        onMouseEnter={() => mouse(true)}
-        onMouseLeave={() => !drag.current?.on && mouse(false)}
         // drag the line to any screen edge (also while recording); a press that moves more than 5 px is a drag, not a click
         onPointerDown={(e) => {
           if (e.button !== 0) return

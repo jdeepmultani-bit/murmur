@@ -1,6 +1,8 @@
 import { app, BrowserWindow, Menu, nativeTheme, screen } from 'electron'
 import path from 'path'
 import { displayAt, dockBounds, onAnyDisplay, type Disp } from '../shared/placement'
+import { hitBox, stepHover, type Box, type HoverState } from '../shared/hover'
+import { leftButtonDown } from './platform'
 import { db, saveSettings } from './store'
 import { setNotesShortcut } from './meetings'
 import type { Settings } from '../shared/types'
@@ -76,6 +78,7 @@ export function raiseOverlay(): void {
 function setOverlayBounds(b: Electron.Rectangle): void {
   const overlay = S.overlay
   if (!overlay || overlay.isDestroyed()) return
+  resetHover()
   overlay.setBounds(b)
   const c = overlay.getBounds() // crossing monitors with different scaling can land the first call rescaled: set once more if so
   if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) overlay.setBounds(b)
@@ -125,6 +128,33 @@ export function createOverlay(): void {
   })
 }
 
+// Main owns hover: the window takes the mouse only while the real cursor rests on the dock (rect sent by the renderer, window-relative DIP)
+let dockRect: Box | null = null
+let hover: HoverState = { inside: false, run: 0 }
+export const setDockRect = (r: Box): void => void (dockRect = r)
+/** Back to click-through; the next poll re-evaluates from the cursor. */
+export function resetHover(): void {
+  hover = { inside: false, run: 0 }
+  if (!S.overlay || S.overlay.isDestroyed()) return
+  S.overlay.setIgnoreMouseEvents(true, { forward: true })
+  toOverlay('hover', { inside: false })
+}
+function pollHover(): void {
+  const o = S.overlay
+  if (!o || o.isDestroyed() || S.drag || !dockRect) return
+  const p = screen.getCursorScreenPoint()
+  const b = o.getBounds()
+  if (!hover.inside && !hitBox(p, b, { x: -60, y: -60, width: b.width + 120, height: b.height + 120 }, 0)) return void (hover.run = 0)
+  if (leftButtonDown()) return // a press in progress keeps whatever state it started in
+  // idle zone must be rested on for 150 ms (5 polls) so passing through or grabbing a scrollbar never triggers it; the pill reacts at once
+  const next = stepHover(hover, hitBox(p, b, dockRect), S.phase === 'idle' ? 5 : 1, 2)
+  const changed = next.inside !== hover.inside
+  hover = next
+  if (!changed) return
+  o.setIgnoreMouseEvents(!next.inside, { forward: true })
+  toOverlay('hover', { inside: next.inside })
+}
+
 /** One-time watchers: display changes, and following the cursor to another monitor (400 ms poll, moves only when the monitor changes). */
 export function watchDisplays(): void {
   const replace = () => ((displays = null), placeOverlay())
@@ -137,6 +167,7 @@ export function watchDisplays(): void {
     else replace()
   })
   setInterval(() => {
+    pollHover()
     if (!S.overlay || S.drag) return
     const id = displayAt(allDisplays(), screen.getCursorScreenPoint()).id
     if (id !== S.lastDisplay) placeOverlay(true)
