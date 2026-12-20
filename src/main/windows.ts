@@ -8,6 +8,7 @@ import { setNotesShortcut, stopNotes } from './meetings'
 import type { Settings } from '../shared/types'
 import { combos, machine, overlayLog, pushState, refreshGpu, res, S } from './state'
 import { releaseHold, settleTest } from './dictation'
+import { armUnload, idleTrim } from './memory'
 
 export const toOverlay = (cmd: string, payload: Record<string, unknown> = {}) => S.overlay?.webContents.send('cmd', { cmd, ...payload })
 export const fromOverlay = (e: Electron.IpcMainEvent) => !!S.overlay && e.sender === S.overlay.webContents
@@ -28,6 +29,7 @@ export function applySettings(s: Settings): void {
   S.overlay?.webContents.send('cmd', { cmd: 'settings', triggerKey: s.triggerKey, paused: s.paused, handsfreeKeys: s.handsfreeKeys, notesKeys: s.notesKeys, dock: s.dock, look: s.look, theme: s.theme })
   placeOverlay()
   buildTrayMenu()
+  armUnload()
 }
 
 // ---------------------------------------------------------------- windows
@@ -47,7 +49,7 @@ export function showDash(page = ''): void {
     }))
     loadPage(w, 'index', page)
     w.once('ready-to-show', () => w.show())
-    w.on('closed', () => { if (S.dash === w) S.dash = null }) // closing frees the window's renderer memory; opening makes a new one
+    w.on('closed', () => { if (S.dash === w) S.dash = null; idleTrim(5_000) }) // closing frees the window's renderer memory; opening makes a new one
     return
   }
   if (page) S.dash.webContents.send('navigate', page)

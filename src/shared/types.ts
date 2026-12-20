@@ -48,6 +48,8 @@ export interface Settings {
   keepMeetingAudio: boolean // keep each meeting's audio (compressed) in the app folder, for playback
   dock: 'right' | 'left' | 'top' | 'bottom' // screen edge of the bar; it follows the mouse to other screens while idle
   typingWpm?: number // measured by the speed test; unset = assume 40 wpm for "time saved"
+  softwareRender: boolean // no GPU compositing (applies at the next start): ~40 MB less in the tray, ~65 MB after the dashboard was open; transparency/smoothness not yet checked on a real screen
+  unloadModelMin: number // free the speech model after this many idle minutes, reloaded on the hotkey (~1.1 s); 0 = keep it loaded
 }
 
 export interface HistoryItem {
@@ -128,7 +130,9 @@ export const DEFAULT_SETTINGS: Settings = {
   groqFormat: false,
   notesKeys: ['Ctrl', 'Alt', 'N'],
   keepMeetingAudio: false,
-  dock: 'right'
+  dock: 'right',
+  softwareRender: false,
+  unloadModelMin: 0
 }
 
 // ---- meeting notes (Notetaker)

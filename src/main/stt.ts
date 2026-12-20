@@ -71,6 +71,7 @@ export class WhisperEngine implements Transcriber {
 
   start(): Promise<void> {
     this.stopping = false
+    this.asleep = false
     this.ready = this.launch()
     this.ready.catch(() => {})
     return this.ready
@@ -147,9 +148,23 @@ export class WhisperEngine implements Transcriber {
     this.proc = null
   }
 
+  // ---- tray RAM (memory.ts): the server's pid for trimming, and optional unload when idle
+  private asleep = false
+  get pid(): number | undefined { return this.proc?.pid }
+  /** Frees the model (process, RAM, VRAM). Status stays 'ready': wake() or the next transcribe() loads it again (~1.1 s on a GPU). */
+  unload(): void {
+    if (!this.proc || this.status.state !== 'ready') return
+    this.stop()
+    this.asleep = true
+  }
+  wake(): void {
+    if (this.asleep) void this.start()
+  }
+
   transcribe(audio: Uint8Array, mime: string, o: TranscribeOptions): Promise<Transcript> {
     if (!mime.includes('wav')) return Promise.reject(new Error('Speech engine needs 16 kHz WAV audio'))
     const run = async (): Promise<Transcript> => {
+      this.wake()
       if (this.status.state === 'error' && !this.stopping) {
         this.crashes = 0 // recover from a crash loop or failed launch on the next request
         void this.start()
