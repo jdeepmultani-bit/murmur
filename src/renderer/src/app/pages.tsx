@@ -145,7 +145,7 @@ export function Home({ s, go }: P & { go: (page: string) => void }) {
           </button>
         </Card>
         <Card title="Recent dictations" desc={settings.historyDays === 0 ? 'History is turned off.' : undefined} icon="history" tone="c2" className="recent">
-          {history.slice(0, 3).map((h) => (
+          {history.slice(0, 2).map((h) => (
             <div className="recentRow" key={h.id}>
               <Chip icon={appIcon(h.app)} tone="c2" small />
               <span className="grow">
