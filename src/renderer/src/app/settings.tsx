@@ -7,6 +7,7 @@ import { Card, CommitInput, MicTest, PageHead, Row, Segmented, Toggle, arrowNav 
 import { EngineSettings, Glyph, KeyCapture } from './setup'
 import { type Update, keyName } from './pages'
 import './settings.css'
+import { SpeedTest } from './speedtest'
 
 interface P { s: AppState; update: Update }
 
@@ -245,6 +246,7 @@ const LOOKS: { value: Look; label: string; sub: string }[] = [
 
 export function SettingsPage({ s, update }: P) {
   const [upd, setUpd] = useState('')
+  const [speed, setSpeed] = useState(false)
   const st = s.settings
   const look = st.look
   const [mics, setMics] = useState<MediaDeviceInfo[]>([])
@@ -402,8 +404,11 @@ export function SettingsPage({ s, update }: P) {
             <button className="btn" onClick={() => update({ onboarded: false })}>
               Run setup again
             </button>
-            {/* TODO(merge): "Compare typing to speaking speed" button here, opening <SpeedTest onDone={…} /> from './speedtest' (builder W) in a card/modal. */}
+            <button className="btn" onClick={() => setSpeed(true)}>
+              Compare typing to speaking speed
+            </button>
           </Row>
+          {speed && <SpeedTest onDone={() => setSpeed(false)} onSkip={() => setSpeed(false)} />}
         </Card>
 
         <Card>

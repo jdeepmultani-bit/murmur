@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { type AppState, type HistoryItem, type Settings } from '../../../shared/types'
-import { categoryOf, dayStr, streaks } from '../../../shared/insights'
+import { categoryOf, dayStr, streaks, timeSavedMin } from '../../../shared/insights'
 import { comboLabel } from '../../../shared/hotkeyMachine'
 import { wordDiff } from '../../../shared/diff'
 import { api } from '../api'
@@ -81,7 +81,7 @@ const WAVE = [5, 11, 16, 11, 22, 34, 56, 78, 54, 37, 66, 112, 136, 103, 70, 47, 
 export function Home({ s, go }: P & { go: (page: string) => void }) {
   const { stats, settings, history } = s
   const today = stats.byDay[dayStr(new Date())] ?? 0
-  const saved = Math.max(0, Math.round(stats.words / 40 - stats.seconds / 60))
+  const saved = Math.round(timeSavedMin(stats, settings.typingWpm))
   const wpm = stats.seconds > 0 ? Math.round(stats.words / (stats.seconds / 60)) : 0
   const hour = new Date().getHours()
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'

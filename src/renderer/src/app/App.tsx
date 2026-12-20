@@ -8,6 +8,7 @@ import { activeChoice, EngineChooser, GroqSetup, KeyCapture } from './setup'
 import { comboLabel } from '../../../shared/hotkeyMachine'
 import { Notetaker } from './notetaker'
 import { Insights } from './insights'
+import { SpeedTest } from './speedtest'
 import { MicTest, useSlider } from './ui'
 
 // The OS theme: Electron's nativeTheme follows the Theme setting, so prefers-color-scheme already holds light/dark.
@@ -235,6 +236,7 @@ function Onboarding({ s, update }: { s: AppState; update: (p: Partial<Settings>)
         </>
       )
     },
+    { id: 'speed', title: 'How fast do you speak?', body: <SpeedTest onDone={() => next()} onSkip={() => next()} /> },
     {
       id: 'done',
       title: "You're all set",
@@ -284,7 +286,7 @@ function Onboarding({ s, update }: { s: AppState; update: (p: Partial<Settings>)
             </button>
           )}
           <button className="btn primary" disabled={!ok} onClick={next}>
-            {last ? 'Start using Murmur' : cur.id === 'mic' ? 'Continue (or skip)' : 'Continue'} <Icon name="arrow" size={15} />
+            {last ? 'Start using Murmur' : cur.id === 'mic' || cur.id === 'speed' ? 'Continue (or skip)' : 'Continue'} <Icon name="arrow" size={15} />
           </button>
         </div>
       </div>

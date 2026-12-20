@@ -1,14 +1,13 @@
-import { CATEGORIES, dayStr, heatmap, milestone, streaks } from '../../../shared/insights'
+import { CATEGORIES, dayStr, heatmap, milestone, streaks, timeSavedMin, TYPING_WPM } from '../../../shared/insights'
 import type { AppState } from '../../../shared/types'
 import { Icon } from '../icons'
 import { Card, Num, PageHead } from './ui'
 
 const n = (v: number) => Math.round(v).toLocaleString('en-GB')
 const hm = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, '0')}m` : `${Math.round(min)} min`)
-const TYPING_WPM = 40
 const SHADES = [0, 23, 43, 68, 90] // heat level → % of chart colour over the field colour
 
-function Gauge({ wpm }: { wpm: number }) {
+function Gauge({ wpm, typing }: { wpm: number; typing: number }) {
   const frac = (v: number) => Math.min(1, v / 200)
   const pt = (v: number, r: number) => {
     const a = Math.PI * (1 - frac(v))
@@ -21,8 +20,8 @@ function Gauge({ wpm }: { wpm: number }) {
         <svg viewBox="0 0 260 142" role="img" aria-label={`${wpm} words per minute`} fill="none" strokeWidth="14" strokeLinecap="round">
           <path className="track" d={arc} />
           <path className="arc" d={arc} pathLength="100" style={{ '--arc': frac(wpm) * 100 } as React.CSSProperties} />
-          <path className="tickMark" d={`M${pt(TYPING_WPM, 96)} L${pt(TYPING_WPM, 118)}`} strokeWidth="2.5">
-            <title>Average typing speed, {TYPING_WPM} wpm</title>
+          <path className="tickMark" d={`M${pt(typing, 96)} L${pt(typing, 118)}`} strokeWidth="2.5">
+            <title>Average typing speed, {typing} wpm</title>
           </path>
         </svg>
         <div className="gaugeValue">
@@ -30,7 +29,7 @@ function Gauge({ wpm }: { wpm: number }) {
           <span className="small muted">words per minute</span>
         </div>
       </div>
-      <p className="gaugeNote">{wpm ? `${(wpm / TYPING_WPM).toFixed(1)}× average typing speed · marker at ${TYPING_WPM} wpm` : 'Dictate once to see your pace.'}</p>
+      <p className="gaugeNote">{wpm ? `${(wpm / typing).toFixed(1)}× average typing speed · marker at ${typing} wpm` : 'Dictate once to see your pace.'}</p>
     </>
   )
 }
@@ -38,7 +37,8 @@ function Gauge({ wpm }: { wpm: number }) {
 export function Insights({ s }: { s: AppState }) {
   const { stats, meetings } = s
   const wpm = stats.seconds > 0 ? Math.round(stats.words / (stats.seconds / 60)) : 0
-  const saved = Math.max(0, stats.words / TYPING_WPM - stats.seconds / 60)
+  const typing = s.settings.typingWpm || TYPING_WPM
+  const saved = timeSavedMin(stats, typing)
   const { current, longest } = streaks(stats.byDay)
   const ms = milestone(stats.words)
   const grid = heatmap(stats.byDay)
@@ -60,7 +60,7 @@ export function Insights({ s }: { s: AppState }) {
 
       <div className="insTop">
         <Card icon="mic" title="Speaking pace" className="paceCard">
-          <Gauge wpm={wpm} />
+          <Gauge wpm={wpm} typing={typing} />
         </Card>
         <Card icon="sparkle" tone="c2" title="Fixes made by Murmur" desc="Done for you, the same way every time.">
           <dl className="fixes">
@@ -87,7 +87,7 @@ export function Insights({ s }: { s: AppState }) {
             That’s about <b>{ms.name}</b>.{ms.next && ` ${n(ms.next.at - stats.words)} more words to reach ${ms.next.name}.`}
           </p>
         </Card>
-        <Card icon="clock" tone="c4" title="Time saved" desc={`Compared with typing at ${TYPING_WPM} wpm.`} className="insMetric">
+        <Card icon="clock" tone="c4" title="Time saved" desc={`Compared with typing at ${typing} wpm.`} className="insMetric">
           <Num value={saved} fmt={hm} />
           <p className="muted small">
             {n(stats.dictations)} dictations · longest {n(stats.longest)} words · {meetings.length} meeting notes ({n(meetMin)} min)
