@@ -220,22 +220,27 @@ export function startKeyHook(
     const a = machine.triggerUp(performance.now())
     if (a) on(a)
   })
-  uIOhook.on('mousedown', (e) => ((lastInput = Date.now()), Number(e.button) <= 2 && (hookButton = true)))
+  uIOhook.on('mousedown', (e) => ((lastInput = Date.now()), Number(e.button) <= 2 && ((hookButton = true), (hookButtonAt = Date.now()))))
   uIOhook.on('mouseup', (e) => Number(e.button) <= 2 && (hookButton = false))
   uIOhook.on('input', () => (hookSeen = Date.now()))
   uIOhook.start()
 }
 let hookButton = false // left or right mouse button down, as the hook saw it
+let hookButtonAt = 0
+let lastRestart = 0
 let hookSeen = Date.now() // last event of any kind (mouse moves too) the hook delivered
 
 /** Windows silently removes a low-level key hook whose callback is late (PC under heavy load): keys then do nothing until Murmur restarts. Restarts the hook when Windows saw input it did not. */
 export function watchKeyHook(onRestart: () => void): void {
   if (process.platform !== 'win32' || !win32()) return
   setInterval(() => {
-    if (!hookLooksDead(native!.idleMs(), Date.now() - hookSeen)) return
+    // at most once a minute: while an app running as administrator has focus, Windows withholds its keys from every
+    // normal app's hook, so a restart cannot help and repeated restarts would only churn
+    if (Date.now() - lastRestart < 60_000 || !hookLooksDead(native!.idleMs(), Date.now() - hookSeen)) return
     uIOhook.stop()
     uIOhook.start()
-    hookSeen = Date.now()
+    hookSeen = lastRestart = Date.now()
+    hookButton = false // a release during the restart was missed
     onRestart()
   }, 2000).unref()
 }
@@ -248,8 +253,9 @@ const vkOf = (k: string): number[] | null =>
 /** Whether the left mouse button is physically down (the drag follows the real button, not the page's pointer events). */
 export function leftButtonDown(): boolean {
   // the key hook's own button state too: Windows hides GetAsyncKeyState while an app running as administrator (e.g. Task Manager) has focus
-  if (process.platform !== 'win32' || !win32()) return hookButton
-  return hookButton || native!.down(0x01) || native!.down(0x02) // either physical button: covers swapped mouse buttons
+  const hb = hookButton && Date.now() - hookButtonAt < 15_000 // a release the hook missed must not hold the button down forever
+  if (process.platform !== 'win32' || !win32()) return hb
+  return hb || native!.down(0x01) || native!.down(0x02) // either physical button: covers swapped mouse buttons
 }
 /** Whether every key of a combo is physically down right now (catches key-ups the hook never saw). Unknown keys count as down. */
 export function keysDown(keys: string[]): boolean {

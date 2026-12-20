@@ -159,6 +159,7 @@ function pollHover(): void {
   if (!changed) return
   o.setIgnoreMouseEvents(!next.inside, { forward: true })
   toOverlay('hover', { inside: next.inside })
+  if (S.phase !== 'idle') overlayLog(`hover ${next.inside ? 'in' : 'out'} (${S.phase})`) // diagnoses a pill that ignores clicks
 }
 
 /** Cursor on or within 60 DIP of the line: the hover poll must run fast there. */
