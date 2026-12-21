@@ -7,7 +7,7 @@ import { uIOhook, UiohookKey } from 'uiohook-napi'
 import { hasSubjectBox } from '../shared/appCategory'
 import { hookLooksDead, type ComboAction, type ComboMachine, type HotkeyAction, type HotkeyMachine } from '../shared/hotkeyMachine'
 
-type Native = { foreground: () => string; title: () => string; noop: () => void; down: (vk: number) => boolean; windows: () => { title: string; exe: string }[]; idleMs: () => number; fgElevated: () => boolean }
+type Native = { foreground: () => string; title: () => string; noop: () => void; down: (vk: number) => boolean; windows: () => { title: string; exe: string }[]; primaryDown: () => boolean; idleMs: () => number; fgElevated: () => boolean }
 let native: Native | null | undefined
 function win32(): Native | null {
   if (native !== undefined) return native
@@ -24,6 +24,7 @@ function win32(): Native | null {
     const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(void* h)')
     const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void* h, void* buf, int max)')
     const GetAsyncKeyState = user32.func('int16_t __stdcall GetAsyncKeyState(int vk)')
+    const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int i)')
     const keybd_event = user32.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)')
     const advapi32 = koffi.load('advapi32.dll')
     const OpenProcessToken = advapi32.func('bool __stdcall OpenProcessToken(void* h, uint32_t access, _Out_ void** tok)')
@@ -59,6 +60,7 @@ function win32(): Native | null {
       // an unassigned virtual key (0xE8): Windows then treats the Win key as part of a shortcut and does not open Start on release
       noop: () => (keybd_event(0xe8, 0, 0, 0), keybd_event(0xe8, 0, 2, 0)),
       down: (vk) => (GetAsyncKeyState(vk) & 0x8000) !== 0,
+      primaryDown: () => (GetAsyncKeyState(GetSystemMetrics(23 /* SM_SWAPBUTTON */) ? 0x02 : 0x01) & 0x8000) !== 0,
       // a process we may not inspect counts as elevated (an admin app's token is closed to normal apps)
       fgElevated: () => {
         const hwnd = GetForegroundWindow()
@@ -277,6 +279,8 @@ export function leftButtonDown(): boolean {
   if (process.platform !== 'win32' || !win32()) return hb
   return hb || native!.down(0x01) || native!.down(0x02) // either physical button: covers swapped mouse buttons
 }
+/** Whether the main mouse button is down right now. Only that one: a right-click must never be passed on as a click. */
+export const primaryDown = (): boolean => process.platform === 'win32' && !!win32()?.primaryDown()
 /** Whether every key of a combo is physically down right now (catches key-ups the hook never saw). Unknown keys count as down. */
 export function keysDown(keys: string[]): boolean {
   if (process.platform !== 'win32' || !win32()) return true

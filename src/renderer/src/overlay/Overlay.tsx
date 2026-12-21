@@ -23,6 +23,12 @@ export function Overlay() {
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const drag = useRef<{ x: number; y: number; on: boolean } | null>(null)
   const swallowClick = useRef(false)
+  const lastPress = useRef(0)
+  useEffect(() => {
+    const f = () => void (lastPress.current = Date.now())
+    window.addEventListener('pointerdown', f, true) // capture: also presses the buttons keep to themselves
+    return () => window.removeEventListener('pointerdown', f, true)
+  }, [])
   const [paused, setPaused] = useState(false)
   const [quiet, setQuiet] = useState(true)
   const rec = useRef(new Recorder())
@@ -130,6 +136,9 @@ export function Overlay() {
               nrec.current.stop()
               setNotes(false)
             }
+            break
+          case 'pressed': // main saw the button go down on the pill: say so if that press never got here
+            if (lastPress.current < m.since) api.send('overlay:lost')
             break
           case 'hover': // main owns hover from the real cursor position
             setHover(m.inside)

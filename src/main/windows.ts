@@ -2,7 +2,8 @@ import { app, BrowserWindow, Menu, nativeTheme, screen } from 'electron'
 import path from 'path'
 import { displayAt, dockBounds, onAnyDisplay, type Disp } from '../shared/placement'
 import { hitBox, stepHover, type Box, type HoverState } from '../shared/hover'
-import { leftButtonDown } from './platform'
+import { leftButtonDown, primaryDown } from './platform'
+import { PressRescue } from '../shared/pressRescue'
 import { db, saveSettings } from './store'
 import { setNotesShortcut, stopNotes } from './meetings'
 import type { Settings } from '../shared/types'
@@ -111,7 +112,7 @@ export function createOverlay(): void {
   })
   S.overlay = overlay
   overlay.setAlwaysOnTop(true, 'screen-saver')
-  overlay.setIgnoreMouseEvents(true, { forward: true })
+  overlay.setIgnoreMouseEvents(true) // no { forward: true }: main tracks hover itself, and Electron's forwarding has open bugs on Windows
   overlay.setVisibleOnAllWorkspaces(true)
   loadPage(overlay, 'overlay')
   overlay.once('ready-to-show', () => {
@@ -142,8 +143,21 @@ export const setDockRect = (r: Box): void => void (dockRect = r)
 export function resetHover(): void {
   hover = { inside: false, run: 0 }
   if (!S.overlay || S.overlay.isDestroyed()) return
-  S.overlay.setIgnoreMouseEvents(true, { forward: true })
+  S.overlay.setIgnoreMouseEvents(true)
   toOverlay('hover', { inside: false })
+}
+const rescue = new PressRescue({
+  ask: (since) => toOverlay('pressed', { since }),
+  send: (type, at) => S.overlay?.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 })
+})
+/** The page says a press on the pill never reached it. */
+export const pressLost = (): void => { if (rescue.lost()) overlayLog('press lost by the window: sent again') }
+function pollPress(): void {
+  const o = S.overlay
+  if (!o || o.isDestroyed()) return
+  const p = screen.getCursorScreenPoint()
+  const b = o.getBounds()
+  rescue.poll(primaryDown(), { x: p.x - b.x, y: p.y - b.y }, hover.inside && !!dockRect && hitBox(p, b, dockRect), !!S.drag, Date.now())
 }
 function pollHover(): void {
   const o = S.overlay
@@ -157,7 +171,7 @@ function pollHover(): void {
   const changed = next.inside !== hover.inside
   hover = next
   if (!changed) return
-  o.setIgnoreMouseEvents(!next.inside, { forward: true })
+  o.setIgnoreMouseEvents(!next.inside)
   toOverlay('hover', { inside: next.inside })
   if (S.phase !== 'idle') overlayLog(`hover ${next.inside ? 'in' : 'out'} (${S.phase})`) // diagnoses a pill that ignores clicks
 }
@@ -184,6 +198,7 @@ export function watchDisplays(): void {
   })
   const follow = (): void => {
     setTimeout(follow, S.phase !== 'idle' || nearOverlay() ? 30 : 250) // fast only while dictating or with the cursor by the line; scheduled first so one throw cannot end the loop
+    pollPress()
     pollHover()
     const ds = allDisplays()
     if (S.overlay && !S.drag && ds.length && displayAt(ds, screen.getCursorScreenPoint()).id !== S.lastDisplay) placeOverlay(true)

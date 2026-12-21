@@ -10,7 +10,7 @@ import { applyMeetingSettings, askMeeting, setActionDone, deleteAudio, notesErro
 import { captureCombo } from './platform'
 import { checkUpdates, stopAuto } from './updates'
 import { engine, groqKey, machine, type Phase, pushState, S, state } from './state'
-import { applySettings, fromOverlay, placeOverlay, setDockRect, toOverlay } from './windows'
+import { applySettings, fromOverlay, placeOverlay, pressLost, setDockRect, toOverlay } from './windows'
 import type { Box } from '../shared/hover'
 import { applyEngine, runSwitch } from './engine'
 import { armDrag, beginDrag, endDrag } from './drag'
@@ -110,6 +110,7 @@ export function registerIpc(): void {
   // the page is listening now: a settings message sent before it subscribed (ready-to-show) was lost, leaving the bar on the wrong edge's layout
   ipcMain.on('overlay:ready', (e) => fromOverlay(e) && (applySettings(db.settings), placeOverlay(true)))
   ipcMain.on('overlay:rect', (e, r: Box) => fromOverlay(e) && [r?.x, r?.y, r?.width, r?.height].every(Number.isFinite) && setDockRect(r))
+  ipcMain.on('overlay:lost', (e) => fromOverlay(e) && pressLost())
   // drag the line to any screen edge, also while recording; 'end' snaps, 'cancel' (lost pointer, Esc) puts it back
   ipcMain.on('overlay:drag', (e, what: 'arm' | 'start' | 'end' | 'cancel') => {
     if (!fromOverlay(e)) return
